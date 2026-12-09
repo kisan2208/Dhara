@@ -26,6 +26,15 @@ class Col {
   static const userBadges = 'user_badges';
   static const feedback = 'feedback';
   static const footprints = 'footprints';
+  // Written by the server since the first release but never read by the app
+  // until the notification centre shipped. The owner holds read and update on
+  // each row, which is what lets the client mark one read without a round trip
+  // through the function.
+  static const notifications = 'notifications';
+  // One row per calendar period a tree's window closed on with no check-in.
+  // Read-only here: the server is the only thing that may create or recover
+  // one, and a count derived on the client would be a guess.
+  static const treeMissedPeriods = 'tree_missed_periods';
 }
 
 class Buckets {
@@ -41,4 +50,13 @@ class Tunables {
   static const minTreeSpacingM = 3.0;
   static const maxGpsAccuracyM = 20.0;
   static const vestingMonths = 12;
+
+  /// Baseline photographs asked for when registering a tree that was already
+  /// standing. Mirrors `tree.register_require_angles`.
+  ///
+  /// A hint, not the rule. One view of a full-grown tree is not enough to
+  /// recognise it again next month, and the server refuses a short set with
+  /// `need_more_angles` carrying the count it actually wants — which is what
+  /// the screen then asks for, because an operator can change it there.
+  static const registerRequireAngles = 2;
 }

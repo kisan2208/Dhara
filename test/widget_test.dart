@@ -412,12 +412,55 @@ void main() {
         'ai_species_mismatch',
         'ai_screen_photo',
         'ai_unavailable',
+        // Added with tree tracking: the photo comparison in
+        // functions/api/src/lib/identity.js and the condition findings.
+        'ai_no_tree_in_frame',
+        'identity_different_tree',
+        'identity_uncertain',
+        'identity_insufficient_image',
+        'identity_low_confidence',
+        'identity_unavailable',
+        'health_dead_suspected',
+        'health_uncertain',
+        'reported_damaged',
+        'reported_dead_suspected',
+        // Added with existing-tree registration: lib/duplicates.js and the
+        // origin cross-check in routes/tree.js.
+        'duplicate_tree_suspected',
+        'duplicate_same_owner_nearby',
+        'duplicate_check_uncertain',
+        'origin_stage_mismatch',
       ];
       for (final code in emitted) {
         expect(
           reasonText(code),
           isNot(code.replaceAll('_', ' ')),
           reason: '$code has no mapping in _ReasonBox',
+        );
+      }
+    });
+
+    // None of the comparison or condition findings rejects anything on its
+    // own: each one holds the submission for a person. Wording that implied a
+    // verdict would tell the user their tree had been written off by a model.
+    test('no reason claims a decision the server did not make', () {
+      const holds = [
+        'identity_different_tree',
+        'identity_uncertain',
+        'identity_insufficient_image',
+        'health_dead_suspected',
+        'health_uncertain',
+        'reported_dead_suspected',
+        'duplicate_tree_suspected',
+        'duplicate_same_owner_nearby',
+        'duplicate_check_uncertain',
+        'origin_stage_mismatch',
+      ];
+      for (final code in holds) {
+        expect(
+          reasonText(code).toLowerCase(),
+          contains('person'),
+          reason: '$code must say a person will look at it',
         );
       }
     });

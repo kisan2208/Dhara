@@ -40,8 +40,24 @@ export function reportTables(r: Report): CsvTable[] {
     {
       key: 'monthly',
       label: 'Monthly activity',
-      headers: ['Month', 'Trees planted', 'Check-ins approved', 'New members', 'CO2 credited (kg)'],
-      rows: r.series.map((s) => [s.month, s.treesPlanted, s.checkins, s.newMembers, kg(s.co2CreditedGrams)]),
+      // Planted and registered are separate columns, never one total: a tree
+      // that was already standing was not planted by anybody in this month.
+      headers: [
+        'Month',
+        'Trees planted',
+        'Trees registered (already standing)',
+        'Check-ins approved',
+        'New members',
+        'CO2 credited (kg)',
+      ],
+      rows: r.series.map((s) => [
+        s.month,
+        s.treesPlanted,
+        s.treesRegistered ?? 0,
+        s.checkins,
+        s.newMembers,
+        kg(s.co2CreditedGrams),
+      ]),
     },
     {
       key: 'species',

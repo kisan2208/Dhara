@@ -31,16 +31,32 @@ const toId = (raw) =>
     .replace(/^[^a-z0-9]+/, '')
     .slice(0, 36);
 
-async function upsert(collectionId, docId, data) {
+/**
+ * Creates a document, or updates the one already there.
+ *
+ * [preserve] names fields that must keep whatever value the live database
+ * holds. `app_config.value` uses it: those values are tunable from the admin
+ * panel, and without this, re-running the seed — which is the documented way to
+ * add a new config key — would silently reset every threshold an operator had
+ * deliberately changed, including credit amounts and fraud sensitivity.
+ * Descriptions and types still update, so the panel's labels stay current.
+ */
+async function upsert(collectionId, docId, data, { preserve = [] } = {}) {
   const id = toId(docId);
   try {
     await db.createDocument(DB_ID, collectionId, id, data);
     ok(`${collectionId}/${id}`);
   } catch (e) {
     if (e.code === 409) {
+      const patch = { ...data };
+      for (const field of preserve) delete patch[field];
       try {
-        await db.updateDocument(DB_ID, collectionId, id, data);
-        upd(`${collectionId}/${id}`);
+        await db.updateDocument(DB_ID, collectionId, id, patch);
+        upd(
+          preserve.length
+            ? `${collectionId}/${id} (kept ${preserve.join(', ')})`
+            : `${collectionId}/${id}`,
+        );
       } catch (e2) {
         warn(`${collectionId}/${id} update -> [${e2.code}] ${e2.message}`);
       }
@@ -52,8 +68,16 @@ async function upsert(collectionId, docId, data) {
 
 async function main() {
   console.log('\u001b[1mapp_config\u001b[0m');
+  console.log('  \u001b[90m(existing values are kept; only new keys are written)\u001b[0m');
   for (const [key, value, valueType, description] of CONFIG_SEED) {
-    await upsert('app_config', key, { key, value, valueType, description });
+    // `value` is preserved on an existing key so re-seeding to pick up a new
+    // setting cannot reset the ones an operator has tuned.
+    await upsert(
+      'app_config',
+      key,
+      { key, value, valueType, description },
+      { preserve: ['value'] },
+    );
   }
 
   console.log('\n\u001b[1mspecies\u001b[0m');

@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { PAGE_SIZE, useList } from '../hooks';
 import { api } from '../lib/appwrite';
 import { messageOf } from '../lib/api';
-import { ms, percent, share, timeAgo } from '../lib/format';
-import type { ConfigItem, Inspection, Stats } from '../lib/types';
+import { formatDate, ms, percent, refTypeLabel, share, shortId, timeAgo } from '../lib/format';
+import { sweepSummary } from '../lib/tracking';
+import type { ConfigItem, Inspection, Stats, SweepResult } from '../lib/types';
 import { Empty, ErrorBox, PageHeader, Pager, Pill, Spinner, useLoad, useToast } from '../ui';
 
 export function AiConfig() {
@@ -13,6 +14,7 @@ export function AiConfig() {
       <PageHeader title="AI check and settings" />
       <Health />
       <Settings />
+      <Sweep />
       <Inspections />
     </>
   );
@@ -33,6 +35,8 @@ function Health() {
         Using <strong>{ai.model || 'no model'}</strong>
         {ai.enabled ? '' : ' (the check is switched off)'}. If the model cannot answer, new photos are{' '}
         <strong>{ai.onUnavailable === 'review' ? 'held for review' : 'allowed through on the older checks'}</strong>.
+        Check-in photos are{' '}
+        <strong>{ai.identityEnabled ? 'compared with the tree’s own earlier photos' : 'not compared with the tree’s earlier photos'}</strong>.
       </p>
       {models.length === 0 ? (
         <Empty title="No AI checks recorded yet." hint="They appear here as members plant trees and check in." />
@@ -63,6 +67,50 @@ function Health() {
     </section>
   );
 }
+
+/**
+ * The settings whose default is doing real work, and what it is doing.
+ *
+ * The page renders whatever /admin/config/list returns, so a new key appears
+ * here without any change to this file. These four get a sentence anyway,
+ * because each one has a default that an administrator would otherwise be
+ * reasonable to change and wrong to.
+ */
+const NOTES: Record<string, ReactNode> = {
+  'tree.register_credits': (
+    <>
+      <strong>Zero on purpose, and it should stay zero.</strong> A planted sapling is scarce — the member had
+      to plant it. A mature tree is not: there is one outside every window, so paying for a photograph of one
+      is unbounded, and nobody would even have to cheat to collect it. The reward for an existing tree is the
+      monthly check-in credit, which takes turning up at the tree every month for a year. Any figure above
+      zero here has no ceiling.
+    </>
+  ),
+  'tree.duplicate_radius_m': (
+    <>
+      How far around a registration to look for a tree already on the books. Wider than the minimum tree
+      spacing by design: an accepted GPS fix can be 20 m out, so two honest registrations of one tree can read
+      15 m apart. Narrowing this lets the same tree be registered twice and earn twice every month after that.
+    </>
+  ),
+  'tree.register_require_angles': (
+    <>
+      One view of a full-grown tree is not enough to recognise it again next month. These photographs are the
+      tree&apos;s identity record for the rest of the programme; lowering this to 1 makes every later check-in
+      harder to judge, for everyone who registers after the change.
+    </>
+  ),
+  'vision.identity_uncertain_action': (
+    <>
+      <strong>Setting this to <code>approve</code> weakens a safety rule.</strong> The rule is that an
+      uncertain photo comparison is never approved automatically. On <code>review</code> every uncertain
+      comparison reaches a person. On <code>approve</code> uncertain routine check-ins pay without anyone
+      looking — a fuller queue traded for a thinner check, which is a real choice to make with your eyes open.
+      It never affects a recovery: nobody has seen those trees for months, which is exactly where a
+      substitution would be slipped in, so they are held either way.
+    </>
+  ),
+};
 
 function Settings() {
   const { data, error, loading, reload } = useLoad(() => api.call<{ items: ConfigItem[] }>('/admin/config/list'), []);
@@ -156,13 +204,16 @@ function SettingRow({ item, onSaved }: { item: ConfigItem; onSaved(): void }) {
   }
 
   return (
-    <div className="setting">
+    <div className={`setting${NOTES[item.key] ? ' setting-explained' : ''}`}>
       <div>
         <label htmlFor={id}>{spec.label}</label>
         <div className="muted small">
           {item.key}
           {spec.min !== undefined && spec.max !== undefined ? ` · ${spec.min} to ${spec.max}` : ''}
         </div>
+        {/* The seeded description, which was being fetched and thrown away. */}
+        {item.description && <div className="muted small">{item.description}</div>}
+        {NOTES[item.key] && <p className="setting-note">{NOTES[item.key]}</p>}
       </div>
       <div className="setting-control">
         {control}
@@ -174,13 +225,160 @@ function SettingRow({ item, onSaved }: { item: ConfigItem; onSaved(): void }) {
   );
 }
 
+/**
+ * Runs the missed-window sweep by hand.
+ *
+ * The same code the schedule runs, for a catch-up after an outage or to see
+ * what it would do. Safe to rerun: what it writes is keyed on the period, so
+ * ten runs in an hour produce what one run produces.
+ */
+function Sweep() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<SweepResult | null>(null);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const out = await api.call<SweepResult>('/admin/trees/sweep', {});
+      setResult(out);
+      toast(sweepSummary(out));
+    } catch (e) {
+      toast(messageOf(e), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="sweep">
+      <h2 id="sweep">Missed check-in windows</h2>
+      <p className="muted lead">
+        Finds the check-in windows that closed with nothing submitted, records what was missed and nudges the
+        members whose trees need them. It already runs on a schedule; this is for a catch-up after an outage.
+      </p>
+      <div className="card">
+        <p>
+          <strong>It moves no credits.</strong> A missed month is the absence of an event, so there is nothing
+          to pay and nothing to take back. Running it cannot change anyone&apos;s balance.
+        </p>
+        <p className="warn-text">
+          It is not a rehearsal. Pressing this records missed periods, may move trees to at risk or missed,
+          and sends the reminders that are due.
+        </p>
+        <p className="muted small">
+          Safe to run twice: each missed period is recorded once however many times this runs, and reminders
+          are keyed to the tree and period, so a catch-up cannot nudge anybody twice. Recorded in the audit
+          log against your account.
+        </p>
+        <div className="actions">
+          <button type="button" className="btn btn-primary" onClick={run} disabled={busy}>
+            {busy ? 'Sweeping…' : 'Run missed-window sweep now'}
+          </button>
+        </div>
+
+        {result && (
+          <>
+            <p className="mt" role="status">
+              <strong>{sweepSummary(result)}</strong>
+            </p>
+            <dl className="facts">
+              <dt>Ran</dt>
+              <dd>
+                {formatDate(result.startedAt)}
+                {result.done ? '' : ' · more trees left to check'}
+              </dd>
+              {result.statusChanges.length > 0 && (
+                <>
+                  <dt>Trees moved</dt>
+                  <dd>
+                    <ul className="plain">
+                      {result.statusChanges.slice(0, 20).map((c) => (
+                        <li key={c.treeId}>
+                          <span className="mono">{shortId(c.treeId, 10)}</span> {c.from} → {c.to}
+                        </li>
+                      ))}
+                    </ul>
+                    {result.statusChanges.length > 20 && (
+                      <span className="muted small">and {result.statusChanges.length - 20} more</span>
+                    )}
+                  </dd>
+                </>
+              )}
+              {result.recordedPeriods.length > 0 && (
+                <>
+                  <dt>Periods recorded</dt>
+                  <dd>
+                    <ul className="plain">
+                      {result.recordedPeriods.slice(0, 20).map((r) => (
+                        <li key={r.treeId}>
+                          <span className="mono">{shortId(r.treeId, 10)}</span> {r.periods.join(', ')}
+                        </li>
+                      ))}
+                    </ul>
+                  </dd>
+                </>
+              )}
+              {Object.keys(result.reminders).length > 0 && (
+                <>
+                  <dt>Reminders sent</dt>
+                  <dd>
+                    {Object.entries(result.reminders)
+                      .map(([stage, n]) => `${n} ${stage}`)
+                      .join(' · ')}
+                  </dd>
+                </>
+              )}
+              {result.truncated.length > 0 && (
+                <>
+                  <dt>Gaps too long to walk in one pass</dt>
+                  <dd className="mono small">{result.truncated.slice(0, 20).map((id) => shortId(id, 10)).join(', ')}</dd>
+                </>
+              )}
+            </dl>
+
+            {/* One tree failing must not hide behind a successful-looking run:
+                the next sweep picks it up again, but somebody should know. */}
+            {result.failures.length > 0 && (
+              <div className="error-box" role="alert">
+                <span>
+                  {result.failures.length} tree{result.failures.length === 1 ? '' : 's'} could not be processed:{' '}
+                  {result.failures
+                    .slice(0, 5)
+                    .map((f) => `${shortId(f.treeId, 10) || 'listing'} (${f.error})`)
+                    .join('; ')}
+                  . The next run will try them again.
+                </span>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function Inspections() {
+  const [refType, setRefType] = useState('');
   const [offset, setOffset] = useState(0);
-  const { data, error, loading, reload } = useList<Inspection>({ list: 'inspections', offset });
+  const { data, error, loading, reload } = useList<Inspection>({
+    list: 'inspections',
+    filters: refType ? { refType } : {},
+    offset,
+  });
 
   return (
     <section aria-labelledby="insp">
       <h2 id="insp">Recent AI checks</h2>
+      <div className="filters">
+        <label htmlFor="insp-reftype">About</label>
+        <select id="insp-reftype" value={refType} onChange={(e) => { setOffset(0); setRefType(e.target.value); }}>
+          <option value="">Everything</option>
+          <option value="tree_plant">Plantings and registrations</option>
+          <option value="tree_verify">Check-ins</option>
+          <option value="tree_identity">Photo comparisons</option>
+        </select>
+      </div>
       {error && <ErrorBox message={error} onRetry={reload} />}
       {loading && !data && <Spinner label="Loading checks" />}
       {data && data.items.length === 0 && <Empty title="No checks recorded yet." />}
@@ -202,7 +400,7 @@ function Inspections() {
               {data.items.map((r) => (
                 <tr key={r.$id}>
                   <td>{timeAgo(r.createdAt)}</td>
-                  <td>{r.refType === 'tree_plant' ? 'Planting' : r.refType === 'tree_verify' ? 'Check-in' : r.refType || '—'}</td>
+                  <td>{refTypeLabel(r.refType)}</td>
                   <td><Pill value={r.action} /></td>
                   <td className="num">{r.status === 'ok' ? percent(r.confidence) : '—'}</td>
                   <td className="num">{ms(r.latencyMs)}{r.attempts > 1 ? ` · ${r.attempts} tries` : ''}</td>

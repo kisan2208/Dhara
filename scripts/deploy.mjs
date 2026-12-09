@@ -16,7 +16,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const { APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY, OPENROUTER_API_KEY } =
+const { APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY, OPENROUTER_API_KEY, TASK_SECRET } =
   process.env;
 
 if (!APPWRITE_ENDPOINT || !APPWRITE_PROJECT_ID || !APPWRITE_API_KEY) {
@@ -26,6 +26,16 @@ if (!APPWRITE_ENDPOINT || !APPWRITE_PROJECT_ID || !APPWRITE_API_KEY) {
 
 const FUNCTION_ID = 'api';
 const SOURCE = new URL('../functions/api', import.meta.url).pathname;
+
+/**
+ * When the missed-window sweep runs: 03:15 UTC daily.
+ *
+ * Daily rather than hourly because a missed period is a calendar-month event,
+ * so finer granularity buys nothing and costs an execution every hour. Early
+ * UTC morning is the quiet end of the Indian day, and the sweep is idempotent,
+ * so a run that overlaps the previous one is harmless.
+ */
+const SWEEP_SCHEDULE = '15 3 * * *';
 
 const client = new Client()
   .setEndpoint(APPWRITE_ENDPOINT)
@@ -75,11 +85,54 @@ async function removeVariable(key) {
   }
 }
 
+/**
+ * Puts the daily sweep on the function's schedule.
+ *
+ * Every current setting is read back and passed explicitly alongside the new
+ * schedule. `functions.update` is a PUT over the whole resource, so relying on
+ * omitted arguments to mean "leave alone" would risk clearing the entrypoint,
+ * the build command or the execute permissions — which would take the whole API
+ * down, not just the sweep.
+ *
+ * A failure here is a warning, not a fatal error: the code deploy is the
+ * important part, and the schedule can be set in the console in two clicks.
+ */
+async function setSchedule(fn) {
+  if (fn.schedule === SWEEP_SCHEDULE) {
+    ok(`schedule already "${SWEEP_SCHEDULE}" (daily missed-window sweep)`);
+    return;
+  }
+  try {
+    await functions.update(
+      FUNCTION_ID,
+      fn.name,
+      fn.runtime,
+      fn.execute,
+      fn.events,
+      SWEEP_SCHEDULE,
+      fn.timeout,
+      fn.enabled,
+      fn.logging,
+      fn.entrypoint,
+      fn.commands,
+      fn.scopes,
+    );
+    ok(`schedule set to "${SWEEP_SCHEDULE}" (daily missed-window sweep)`);
+  } catch (e) {
+    warn(`could not set the schedule -> [${e.code}] ${e.message}`);
+    warn(
+      `set it by hand: Console -> Functions -> ${FUNCTION_ID} -> Settings -> ` +
+        `Schedule (CRON) -> ${SWEEP_SCHEDULE}`,
+    );
+  }
+}
+
 async function main() {
   console.log(`\u001b[1mDeploying ${FUNCTION_ID}\u001b[0m -> ${APPWRITE_PROJECT_ID}\n`);
 
+  let fn;
   try {
-    const fn = await functions.get(FUNCTION_ID);
+    fn = await functions.get(FUNCTION_ID);
     ok(`function ${FUNCTION_ID} found (runtime ${fn.runtime})`);
   } catch (e) {
     console.error(
@@ -92,11 +145,20 @@ async function main() {
 
   await setVariable('APPWRITE_API_KEY', APPWRITE_API_KEY);
   await setVariable('OPENROUTER_API_KEY', OPENROUTER_API_KEY);
+  // Lets an operator trigger the missed-window sweep by hand. The scheduled
+  // run does not need it — Appwrite's own trigger is recognised instead — so a
+  // deployment without it still sweeps, it just cannot be poked manually.
+  await setVariable('TASK_SECRET', TASK_SECRET);
+  if (!TASK_SECRET) {
+    warn('generate one with: openssl rand -hex 32');
+  }
 
   // Providers that were removed. Left in place they would sit in the function's
   // environment as dead secrets.
   await removeVariable('GEMINI_API_KEY');
   await removeVariable('OPENCODE_API_KEY');
+
+  await setSchedule(fn);
 
   const archive = join(tmpdir(), `dhara-api-${Date.now()}.tar.gz`);
   execFileSync('tar', ['--exclude=node_modules', '-czf', archive, '-C', SOURCE, '.']);

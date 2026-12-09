@@ -69,7 +69,23 @@ export function Report() {
             </h2>
             <div className="tiles">
               <Kpi label="Members" value={compactNumber(r.totals.members)} />
-              <Kpi label="Trees registered" value={compactNumber(r.totals.trees)} hint={`${r.totals.livingTrees} living`} />
+              {/* "Trees" rather than "trees registered": registered now names
+                  one of the two workflows, and this figure is both of them. */}
+              <Kpi
+                label="Trees in the programme"
+                value={compactNumber(r.totals.trees)}
+                hint={`${r.totals.livingTrees} living`}
+              />
+              <Kpi
+                label="Trees planted"
+                value={compactNumber(r.totals.treesPlanted ?? 0)}
+                hint="the member planted it"
+              />
+              <Kpi
+                label="Trees already standing"
+                value={compactNumber(r.totals.treesRegistered ?? 0)}
+                hint="registered, not planted by anybody here"
+              />
               <Kpi
                 label="Survival rate"
                 value={percent(r.totals.survivalRate ?? undefined)}
@@ -85,6 +101,16 @@ export function Report() {
             <h2 id="trends">By month</h2>
             <div className="charts">
               <MonthBars title="Trees planted" months={r.months} values={r.series.map((s) => s.treesPlanted)} unit="trees" />
+              {/* Charted beside planting rather than added to it. One is trees
+                  that exist because of this programme; the other is trees it
+                  started looking after. */}
+              <MonthBars
+                title="Trees registered (already standing)"
+                months={r.months}
+                values={r.series.map((s) => s.treesRegistered ?? 0)}
+                unit="trees"
+                color="#8e44ad"
+              />
               <MonthBars title="Check-ins approved" months={r.months} values={r.series.map((s) => s.checkins)} unit="check-ins" color="var(--info)" />
               <MonthBars
                 title="CO₂ credited (kg)"

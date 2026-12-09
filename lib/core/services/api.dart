@@ -192,6 +192,61 @@ class Api {
         'fixCapturedAt': fixCapturedAt?.toUtc().toIso8601String(),
       });
 
+  /// Registers a tree that was already standing.
+  ///
+  /// `EXISTING_TREE_REGISTRATION`, the second of the two workflows. It pays
+  /// nothing — `tree.register_credits` is 0 — so this call never has a credit
+  /// figure to report, and the screen says so before the member does the work
+  /// rather than after.
+  ///
+  /// [photoFileIds] is ordered and the order matters: the first is the primary
+  /// reference every later comparison is measured against. [phashes] runs
+  /// parallel to it. A full-grown tree photographed from one side is genuinely
+  /// hard to recognise from the other, which is why one view is not enough.
+  Future<Map<String, dynamic>> registerTree({
+    required String speciesCode,
+    required String nickname,
+    required double lat,
+    required double lng,
+    required double accuracyM,
+    required List<String> photoFileIds,
+    required List<String> phashes,
+    required bool mocked,
+    String? addressLabel,
+    double plantConfidence = 0,
+    int heightCm = 0,
+    String condition = '',
+    String conditionNote = '',
+    double altitudeM = 0,
+    double altitudeAccuracyM = 0,
+    double headingDeg = 0,
+    double speedMps = 0,
+    DateTime? fixCapturedAt,
+  }) =>
+      post('/tree/register', {
+        'speciesCode': speciesCode,
+        'nickname': nickname,
+        'lat': lat,
+        'lng': lng,
+        'accuracyM': accuracyM,
+        'photoFileIds': photoFileIds,
+        'phashes': phashes,
+        'mocked': mocked,
+        'addressLabel': addressLabel,
+        'plantConfidence': plantConfidence,
+        'heightCm': heightCm,
+        // Left out rather than sent blank, as in [_checkIn]: an absent
+        // condition means the owner did not say.
+        if (condition.isNotEmpty) 'condition': condition,
+        if (conditionNote.trim().isNotEmpty)
+          'conditionNote': conditionNote.trim(),
+        'altitudeM': altitudeM,
+        'altitudeAccuracyM': altitudeAccuracyM,
+        'headingDeg': headingDeg,
+        'speedMps': speedMps,
+        'fixCapturedAt': fixCapturedAt?.toUtc().toIso8601String(),
+      });
+
   Future<Map<String, dynamic>> verifyTree({
     required String treeId,
     required double lat,
@@ -203,8 +258,101 @@ class Api {
     required int heightCm,
     double plantConfidence = 0,
     List<String> labels = const [],
+    String condition = '',
+    String conditionNote = '',
+    String growthNote = '',
   }) =>
-      post('/tree/verify', {
+      _checkIn(
+        '/tree/verify',
+        treeId: treeId,
+        lat: lat,
+        lng: lng,
+        accuracyM: accuracyM,
+        photoFileId: photoFileId,
+        phash: phash,
+        mocked: mocked,
+        heightCm: heightCm,
+        plantConfidence: plantConfidence,
+        labels: labels,
+        condition: condition,
+        conditionNote: conditionNote,
+        growthNote: growthNote,
+      );
+
+  /// A check-in on a tree that has already missed at least one period.
+  ///
+  /// Takes the same body and returns the same response as [verifyTree]. The
+  /// route only shapes the wording the user sees: the server reads the tree's
+  /// own schedule to decide what kind of check-in this really is, so claiming a
+  /// recovery on an up-to-date tree gains nothing. Missed months are never paid
+  /// for by either route.
+  Future<Map<String, dynamic>> recoverTree({
+    required String treeId,
+    required double lat,
+    required double lng,
+    required double accuracyM,
+    required String photoFileId,
+    required String phash,
+    required bool mocked,
+    required int heightCm,
+    double plantConfidence = 0,
+    List<String> labels = const [],
+    String condition = '',
+    String conditionNote = '',
+    String growthNote = '',
+  }) =>
+      _checkIn(
+        '/tree/recover',
+        treeId: treeId,
+        lat: lat,
+        lng: lng,
+        accuracyM: accuracyM,
+        photoFileId: photoFileId,
+        phash: phash,
+        mocked: mocked,
+        heightCm: heightCm,
+        plantConfidence: plantConfidence,
+        labels: labels,
+        condition: condition,
+        conditionNote: conditionNote,
+        growthNote: growthNote,
+      );
+
+  /// One tree's full record: its timeline, the periods it missed, and whether a
+  /// check-in is possible right now.
+  ///
+  /// One round trip rather than three client queries, and the only way to read
+  /// the missed-period rows at all — they are granted to the owner per
+  /// document, so a blind client query cannot assemble the same answer.
+  ///
+  /// [postIdempotent] is correct here precisely because this moves nothing: a
+  /// retry after the platform swallows the first call costs a read. The two
+  /// check-in routes above must never do that.
+  Future<Map<String, dynamic>> treeHistory(String treeId) =>
+      postIdempotent('/tree/history', {'treeId': treeId});
+
+  /// The body both check-in routes take.
+  ///
+  /// Note what is absent: a status, a verification date, a credit figure, an AI
+  /// verdict. The client is untrusted, so it sends only observations — where it
+  /// stood, what it photographed, and what the owner says they can see.
+  Future<Map<String, dynamic>> _checkIn(
+    String path, {
+    required String treeId,
+    required double lat,
+    required double lng,
+    required double accuracyM,
+    required String photoFileId,
+    required String phash,
+    required bool mocked,
+    required int heightCm,
+    required double plantConfidence,
+    required List<String> labels,
+    required String condition,
+    required String conditionNote,
+    required String growthNote,
+  }) =>
+      post(path, {
         'treeId': treeId,
         'lat': lat,
         'lng': lng,
@@ -215,6 +363,12 @@ class Api {
         'heightCm': heightCm,
         'plantConfidence': plantConfidence,
         'labels': labels,
+        // Left out rather than sent blank: the server reads an absent condition
+        // as "the owner did not say", which is not the same as an empty answer.
+        if (condition.isNotEmpty) 'condition': condition,
+        if (conditionNote.trim().isNotEmpty)
+          'conditionNote': conditionNote.trim(),
+        if (growthNote.trim().isNotEmpty) 'growthNote': growthNote.trim(),
       });
 
   // --- Custody chain -------------------------------------------------------

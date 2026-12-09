@@ -20,27 +20,87 @@
  * judgement and are unit tested without a network.
  */
 
+import { normaliseHealth } from './health.js';
+import { normaliseMaturity } from './maturity.js';
+
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 export const PROVIDER = 'openrouter';
 export const DEFAULT_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
+/**
+ * The questions to ask about one photograph.
+ *
+ * [intent] decides which questions make sense, and getting this wrong is not a
+ * small matter. The original version of this prompt told the model "this is a
+ * newly planted sapling, so freshly disturbed soil is expected" and asked
+ * whether the ground showed signs of recent planting — for every submission.
+ * Pointed at a mature tree somebody is registering, that question has no good
+ * answer: the honest "no" read as failed planting evidence, and a tree that has
+ * stood for thirty years looked like a fraudulent plant.
+ *
+ *   plant     A sapling the member says they have just planted. Fresh soil and
+ *             a small stem are expected, and their absence is worth noting.
+ *   register  A tree that was already standing. Nothing about the ground is
+ *             expected, the size is whatever it is, and the species may not be
+ *             identifiable at all.
+ *   verify    A check-in on a tree already on the books, of either origin.
+ *
+ * `isFreshlyPlanted` is asked only for `plant`. Asking a question whose answer
+ * cannot inform the decision spends tokens and invites the model to invent one.
+ */
+export function buildPrompt(declaredSpecies, isVerify = false, intent = null) {
+  // Back-compatible with the two-argument form: callers that passed only
+  // `isVerify` still get the behaviour they had.
+  const kind = intent ?? (isVerify ? 'verify' : 'plant');
+  const planting = kind === 'plant';
+  const registering = kind === 'register';
 
-export function buildPrompt(declaredSpecies, isVerify = false) {
+  const context = planting
+    ? 'This is a newly planted sapling, so a small stem and freshly disturbed soil are expected.'
+    : registering
+      ? [
+          'This is a tree that was already growing when the member registered it.',
+          'It may be any size or age, from a young tree to a very old one. Do NOT',
+          'expect disturbed soil, a stake, or any sign of recent planting — their',
+          'absence is normal and is not a problem.',
+        ].join('\n')
+      : 'This is a periodic check-in on a tree already in the programme, so an established plant is expected.';
+
   return [
-    'You are verifying a photo submitted to a tree-planting rewards programme.',
+    registering
+      ? 'You are checking a photograph of an existing tree submitted to an environmental monitoring programme.'
+      : 'You are verifying a photo submitted to a tree-planting rewards programme.',
     'Real credits are paid out on your answer, so be strict but fair.',
     '',
-    `The user says this is a ${declaredSpecies || 'tree'}.`,
-    isVerify
-      ? 'This is a monthly check-in on a tree they planted earlier, so an established plant is expected.'
-      : 'This is a newly planted sapling, so freshly disturbed soil is expected.',
+    declaredSpecies
+      ? `The member says this is a ${declaredSpecies}.`
+      : 'The member has not named a species.',
+    context,
     '',
     'Answer these:',
     '- isPlant: is there a real, living plant or tree in frame?',
     '- isRealPhoto: is this a photograph of a real scene, rather than a photo',
     '  of a screen, a printed picture, or a digitally generated image?',
-    '- isFreshlyPlanted: does the ground show signs of recent planting?',
-    '- species: what species does the plant appear to be?',
-    '- speciesMatches: is that consistent with what the user said?',
+    ...(planting
+      ? ['- isFreshlyPlanted: does the ground show signs of recent planting?']
+      : []),
+    '- maturity: one of "sapling", "young", "mature", "old", "unknown" —',
+    '  roughly how old the tree looks. Use "unknown" freely; a close-up of',
+    '  foliage with no trunk or ground in frame cannot support a judgement.',
+    '- health: one of "healthy", "needs_care", "damaged", "leafless_dormant",',
+    '  "dead_suspected", "uncertain", describing what you can see.',
+    '  Use "leafless_dormant" when the tree is bare of leaves but the trunk and',
+    '  branches look like a living tree — that is the normal winter and dry',
+    '  season state of many species, and is NOT the same as dead.',
+    '  Use "dead_suspected" only when there is no sign of life in the structure',
+    '  itself. Use "uncertain" when the photo cannot support a reading.',
+    '- healthConfidence: 0 to 1, how certain you are of that condition.',
+    '- healthEvidence: up to four short notes on what you actually see —',
+    '  leaves, stem, trunk, branches, dryness, visible damage.',
+    '- species: what species does the tree appear to be? Use the empty string',
+    '  if you genuinely cannot tell. A wrong species is worse than no species:',
+    '  it is recorded against this tree for its whole life.',
+    '- speciesMatches: is that consistent with what the member said? Use null',
+    '  if they named nothing, or if you could not identify the species.',
     // Confidence is in the assessment, not in the photo being genuine. Asking
     // for genuineness instead inverts the scale: a blatant fake comes back as
     // 0, which reads as "no idea" and would hold it for review rather than
@@ -54,11 +114,19 @@ export function buildPrompt(declaredSpecies, isVerify = false) {
     '',
     'A plant that is simply different from the declared species is an honest',
     'mistake, not fraud. A photo of a screen is fraud.',
+    registering
+      ? 'A tree being old, hollow, leafless or damaged is not a problem either — '
+        + 'the programme monitors trees in every condition, and recording an '
+        + 'ailing tree accurately is the point.'
+      : '',
     '',
     'Reply with ONLY a JSON object with exactly these keys: isPlant,',
-    'isRealPhoto, isFreshlyPlanted, species, speciesMatches, confidence,',
+    `isRealPhoto,${planting ? ' isFreshlyPlanted,' : ''} maturity, health,`,
+    'healthConfidence, healthEvidence, species, speciesMatches, confidence,',
     'concerns. No markdown, no commentary.',
-  ].join('\n');
+  ]
+    .filter((line) => line !== '')
+    .join('\n');
 }
 
 /** Models like to wrap JSON in a markdown fence even when told not to. */
@@ -95,6 +163,27 @@ export function parseVerdict(raw) {
     isFreshlyPlanted: bool(data.isFreshlyPlanted),
     species: typeof data.species === 'string' ? data.species.slice(0, 64) : '',
     speciesMatches: bool(data.speciesMatches),
+    // Normalised through lib/maturity.js, so an off-script word becomes
+    // 'unknown' rather than being stored as the model wrote it. Absent on an
+    // older answer, which reads as '' — "not asked" — rather than 'unknown'.
+    maturity: data.maturity === undefined ? '' : normaliseMaturity(data.maturity),
+    // The condition read off this single photograph. Absent reads as '' —
+    // "not asked" — which is distinct from 'uncertain', meaning asked and
+    // unreadable. Registration depends on this: a tree that joins the
+    // programme already standing has no later comparison to lean on, so if
+    // the model is not asked here its condition is only ever the member's own
+    // word for it.
+    health: data.health === undefined ? '' : normaliseHealth(data.health),
+    healthConfidence: (() => {
+      const h = Number(data.healthConfidence);
+      return Number.isFinite(h) ? Math.min(1, Math.max(0, h)) : 0;
+    })(),
+    healthEvidence: Array.isArray(data.healthEvidence)
+      ? data.healthEvidence
+          .filter((c) => typeof c === 'string' && c.trim())
+          .map((c) => c.trim().slice(0, 160))
+          .slice(0, 4)
+      : [],
     confidence: Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0,
     concerns: Array.isArray(data.concerns)
       ? data.concerns.filter((c) => typeof c === 'string').slice(0, 6)
@@ -184,6 +273,12 @@ export function summarise(verdict) {
   ];
   if (verdict.species) parts.push(`species=${verdict.species}`);
   if (verdict.speciesMatches !== null) parts.push(`match=${verdict.speciesMatches}`);
+  if (verdict.maturity) parts.push(`maturity=${verdict.maturity}`);
+  if (verdict.health) {
+    parts.push(`health=${verdict.health}`);
+    parts.push(`healthConf=${verdict.healthConfidence.toFixed(2)}`);
+  }
+  if (verdict.healthEvidence?.length) parts.push(`cond=${verdict.healthEvidence.join('; ')}`);
   if (verdict.concerns.length) parts.push(`concerns=${verdict.concerns.join('; ')}`);
   return parts.join(' ').slice(0, 1024);
 }
@@ -193,9 +288,11 @@ function numOr(value, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+export { numOr as modelNum };
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function mimeOf(bytes) {
+export function mimeOf(bytes) {
   // PNG magic number; everything the app uploads is re-encoded as JPEG.
   return bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' : 'image/jpeg';
 }
@@ -205,82 +302,41 @@ function isDailyCap(status, bodyText) {
   return status === 429 && /per-day|daily|free-models-per-day/i.test(bodyText);
 }
 
+/** The API key, or null. Kept in one place so no caller logs it by accident. */
+export function modelKey() {
+  return process.env.OPENROUTER_API_KEY || null;
+}
+
 /**
- * Downloads the uploaded photo and asks the model about it.
+ * One completion request, with the retry and give-up rules every photo check
+ * shares.
  *
- * Never throws. Result shape:
- *   { verdict, meta: { status, provider, model, latencyMs, attempts, error } }
- * where status is 'ok', 'skipped' (turned off in config) or 'unavailable'.
+ * Extracted so the identity comparison in lib/identity.js does not carry a
+ * second copy of this loop — two copies of "which failures are worth retrying"
+ * is how one of them ends up retrying a daily cap forever. Behaviour is exactly
+ * what inspectPhoto did inline: one retry for a transient failure, a per-attempt
+ * timeout so a slow first try cannot starve the second, and no retry for a
+ * daily cap or a 4xx of our own making.
+ *
+ * Never throws. Returns whatever [parse] made of the answer, or null, and
+ * records the reason in [meta].
  */
-export async function inspectPhoto({
-  storage,
-  bucketId,
-  fileId,
-  declaredSpecies = '',
-  isVerify = false,
-  config = {},
+export async function requestCompletion({
+  payload,
+  model,
+  timeoutMs,
+  retryDelayMs,
+  parse,
+  meta,
   log = () => {},
 }) {
-  const model = String(config['vision.model'] || DEFAULT_MODEL);
-  const meta = {
-    status: 'unavailable',
-    provider: PROVIDER,
-    model,
-    latencyMs: 0,
-    attempts: 0,
-    error: '',
-  };
-
-  if (config['vision.ai_enabled'] === false) {
-    meta.status = 'skipped';
-    return { verdict: null, meta };
-  }
-
-  const key = process.env.OPENROUTER_API_KEY;
+  const key = modelKey();
   if (!key) {
     meta.error = 'OPENROUTER_API_KEY not set';
     log(`vision: ${meta.error}`);
-    return { verdict: null, meta };
+    return null;
   }
 
-  const timeoutMs = numOr(config['vision.timeout_ms'], 12000);
-  const retryDelayMs = numOr(config['vision.retry_delay_ms'], 1200);
-  const started = Date.now();
-
-  let payload;
-  try {
-    const raw = new Uint8Array(await storage.getFileDownload(bucketId, fileId));
-    const b64 = Buffer.from(raw).toString('base64');
-    payload = JSON.stringify({
-      model,
-      temperature: 0,
-      max_tokens: 1200,
-      // Reasoning models spend the whole token budget thinking and return an
-      // empty answer (nemotron-3.5-super-vl: 2000 reasoning tokens, no
-      // content, 20 s). A photo check gains nothing from it.
-      reasoning: { enabled: false },
-      response_format: { type: 'json_object' },
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: buildPrompt(declaredSpecies, isVerify) },
-            {
-              type: 'image_url',
-              image_url: { url: `data:${mimeOf(raw)};base64,${b64}` },
-            },
-          ],
-        },
-      ],
-    });
-  } catch (e) {
-    meta.error = `could not read photo: ${e.message}`;
-    log(`vision: ${meta.error}`);
-    return { verdict: null, meta };
-  }
-
-  // One retry for a transient failure. The timeout is per attempt so a slow
-  // first try cannot starve the second.
   for (let attempt = 1; attempt <= 2; attempt++) {
     meta.attempts = attempt;
     const controller = new AbortController();
@@ -320,13 +376,8 @@ export async function inspectPhoto({
         // Falls through to the empty-content handling below.
       }
 
-      const verdict = parseVerdict(content);
-      if (verdict) {
-        meta.status = 'ok';
-        meta.error = '';
-        meta.latencyMs = Date.now() - started;
-        return { verdict, meta };
-      }
+      const parsed = parse(content);
+      if (parsed) return parsed;
 
       meta.error = content ? 'unparseable model output' : 'empty model output';
       log(`vision: ${model} ${meta.error}`);
@@ -347,6 +398,99 @@ export async function inspectPhoto({
     }
   }
 
+  return null;
+}
+
+/**
+ * Downloads the uploaded photo and asks the model about it.
+ *
+ * Never throws. Result shape:
+ *   { verdict, meta: { status, provider, model, latencyMs, attempts, error } }
+ * where status is 'ok', 'skipped' (turned off in config) or 'unavailable'.
+ */
+export async function inspectPhoto({
+  storage,
+  bucketId,
+  fileId,
+  declaredSpecies = '',
+  isVerify = false,
+  // 'plant' | 'register' | 'verify'. Decides which questions are asked; see
+  // buildPrompt. Falls back to the isVerify flag for older callers.
+  intent = null,
+  config = {},
+  log = () => {},
+}) {
+  const model = String(config['vision.model'] || DEFAULT_MODEL);
+  const meta = {
+    status: 'unavailable',
+    provider: PROVIDER,
+    model,
+    latencyMs: 0,
+    attempts: 0,
+    error: '',
+  };
+
+  if (config['vision.ai_enabled'] === false) {
+    meta.status = 'skipped';
+    return { verdict: null, meta };
+  }
+
+  if (!modelKey()) {
+    meta.error = 'OPENROUTER_API_KEY not set';
+    log(`vision: ${meta.error}`);
+    return { verdict: null, meta };
+  }
+
+  const timeoutMs = numOr(config['vision.timeout_ms'], 12000);
+  const retryDelayMs = numOr(config['vision.retry_delay_ms'], 1200);
+  const started = Date.now();
+
+  let payload;
+  try {
+    const raw = new Uint8Array(await storage.getFileDownload(bucketId, fileId));
+    const b64 = Buffer.from(raw).toString('base64');
+    payload = JSON.stringify({
+      model,
+      temperature: 0,
+      max_tokens: 1200,
+      // Reasoning models spend the whole token budget thinking and return an
+      // empty answer (nemotron-3.5-super-vl: 2000 reasoning tokens, no
+      // content, 20 s). A photo check gains nothing from it.
+      reasoning: { enabled: false },
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: buildPrompt(declaredSpecies, isVerify, intent) },
+            {
+              type: 'image_url',
+              image_url: { url: `data:${mimeOf(raw)};base64,${b64}` },
+            },
+          ],
+        },
+      ],
+    });
+  } catch (e) {
+    meta.error = `could not read photo: ${e.message}`;
+    log(`vision: ${meta.error}`);
+    return { verdict: null, meta };
+  }
+
+  const verdict = await requestCompletion({
+    payload,
+    model,
+    timeoutMs,
+    retryDelayMs,
+    parse: parseVerdict,
+    meta,
+    log,
+  });
+
   meta.latencyMs = Date.now() - started;
-  return { verdict: null, meta };
+  if (verdict) {
+    meta.status = 'ok';
+    meta.error = '';
+  }
+  return { verdict, meta };
 }

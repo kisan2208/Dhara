@@ -1,11 +1,12 @@
-import { Rejected, loadConfig, requireUser, services } from './lib/context.js';
+import { Rejected, loadConfig, requireUser, secretMatches, services } from './lib/context.js';
 import { bootstrap } from './routes/profile.js';
-import { plant, verify } from './routes/tree.js';
+import { history, plant, recover, register, verify } from './routes/tree.js';
 import { claim, issue, lookup, mint } from './routes/transfer.js';
 import { redeem, submitElectricity } from './routes/redeem.js';
 import { refreshLeaderboard, sync } from './routes/badges.js';
 import { submit as submitFeedback } from './routes/feedback.js';
 import { ADMIN_ROUTES } from './routes/admin.js';
+import { TASK_ROUTES, sweep } from './routes/tasks.js';
 import * as footprint from './routes/footprint.js';
 import { isAdminPath, requireAdmin } from './lib/admin.js';
 
@@ -19,8 +20,15 @@ import { isAdminPath, requireAdmin } from './lib/admin.js';
 
 const ROUTES = {
   '/profile/bootstrap': bootstrap,
+  // The two registration workflows. NEW_TREE_PLANTING verifies planting
+  // evidence and pays the planting credit; EXISTING_TREE_REGISTRATION records
+  // a tree that was already standing and pays nothing. Both then monitor
+  // through the same /tree/verify.
   '/tree/plant': plant,
+  '/tree/register': register,
   '/tree/verify': verify,
+  '/tree/recover': recover,
+  '/tree/history': history,
   '/transfer/issue': issue,
   '/transfer/claim': claim,
   '/item/lookup': lookup,
@@ -35,7 +43,34 @@ const ROUTES = {
   '/footprint/delete': footprint.remove,
   '/footprint/methodology': footprint.methodologyRoute,
   ...ADMIN_ROUTES,
+  ...TASK_ROUTES,
 };
+
+export const isTaskPath = (path) => String(path).startsWith('/tasks/');
+
+/**
+ * Who may run scheduled maintenance.
+ *
+ * Two doors, both server-side, and no public one. The sweeper reads and writes
+ * every member's trees, so a member's own session must never reach it.
+ *
+ *   1. Appwrite's own scheduler. It sets `x-appwrite-trigger: schedule`, and a
+ *      caller cannot forge that: Appwrite refuses any request carrying a
+ *      client-supplied `x-appwrite*` header before this function is invoked at
+ *      all. That is the same property `requireUser` relies on for the JWT.
+ *
+ *   2. A shared secret in `x-dhara-task-key`, matched in constant time against
+ *      the `TASK_SECRET` function variable. For an operator running a catch-up
+ *      by hand. Fails closed when the variable is unset, so a deployment that
+ *      forgot to set it is locked rather than open.
+ *
+ * Administrators get a third door through `/admin/trees/sweep`, which goes
+ * through the ordinary admin gate and is audited.
+ */
+export function authorizeTask(req) {
+  if (req.headers?.['x-appwrite-trigger'] === 'schedule') return true;
+  return secretMatches(req.headers?.['x-dhara-task-key'], process.env.TASK_SECRET);
+}
 
 function normalisePath(raw) {
   if (!raw) return '/';
@@ -67,6 +102,61 @@ export default async ({ req, res, log, error }) => {
 
   if (path === '/health') {
     return res.json({ ok: true, data: { status: 'up', time: new Date().toISOString() } });
+  }
+
+  // Scheduled maintenance, before anything that expects a signed-in caller.
+  //
+  // A scheduled execution carries no JWT and no meaningful path — Appwrite
+  // invokes the function with `/` — so it is recognised by its trigger and
+  // routed here rather than through the table below.
+  const scheduled = req.headers?.['x-appwrite-trigger'] === 'schedule';
+  if (scheduled || isTaskPath(path)) {
+    if (!authorizeTask(req)) {
+      // Same answer whether the secret is wrong or simply not configured, so
+      // the response says nothing about how the gate is set up.
+      log(`task refused: ${path}`);
+      return res.json(
+        { ok: false, error: { code: 'forbidden', message: 'Not available.' } },
+        403,
+      );
+    }
+
+    const handler = scheduled && !isTaskPath(path) ? sweep : ROUTES[path];
+    if (!handler) {
+      return res.json(
+        { ok: false, error: { code: 'not_found', message: `Unknown task ${path}` } },
+        404,
+      );
+    }
+
+    try {
+      const { databases, users, client, storage } = services(req);
+      const config = await loadConfig(databases);
+      const data = await handler({
+        databases,
+        users,
+        client,
+        storage,
+        body: parseBody(req),
+        config,
+        log,
+      });
+      return res.json({ ok: true, data: data ?? {} });
+    } catch (e) {
+      if (e instanceof Rejected) {
+        // Keeps the diagnostic. A scheduled run has nobody reading a friendly
+        // message, and "server_misconfigured" in the execution log is the
+        // difference between finding a missing function variable in a minute
+        // and guessing at it.
+        error(`task rejected ${path}: ${e.code} ${e.message}`);
+        return res.json({ ok: false, error: { code: e.code, message: e.message } }, 200);
+      }
+      error(`task fault ${path}: ${e?.message}\n${e?.stack ?? ''}`);
+      return res.json(
+        { ok: false, error: { code: 'server_error', message: 'Task failed.' } },
+        200,
+      );
+    }
   }
 
   const handler = ROUTES[path];

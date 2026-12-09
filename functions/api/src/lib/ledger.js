@@ -1,4 +1,5 @@
 import { ID, Query, Permission, Role } from 'node-appwrite';
+import { createHash } from 'node:crypto';
 import { COL, DB, Rejected, nowIso } from './context.js';
 
 /**
@@ -314,6 +315,59 @@ export async function notify(
     );
   } catch (e) {
     console.error('notify failed', e.message);
+  }
+}
+
+/**
+ * Writes a notification at most once for a given [dedupeKey].
+ *
+ * The scheduled sweeper runs daily and re-examines every overdue tree each
+ * time. Without this, a member whose tree has been overdue for a month would
+ * collect thirty identical reminders, and the notification centre would be
+ * useless to them.
+ *
+ * Exactly-once comes from the document ID rather than a unique index on a new
+ * attribute: the ID is derived from the key, so a repeat is refused by the
+ * database with a 409. That needs no schema change, works the instant the code
+ * ships rather than after an index finishes building, and cannot be defeated by
+ * two executions racing. Appwrite IDs allow 36 characters of [a-zA-Z0-9._-]
+ * and may not start with a special character, hence the hash and the prefix.
+ *
+ * @returns {Promise<boolean>} true if this call is the one that wrote it.
+ */
+export async function notifyOnce(
+  databases,
+  { userId, title, body, type = 'system', refId = null, deepLink = null, dedupeKey },
+) {
+  if (!dedupeKey) {
+    await notify(databases, { userId, title, body, type, refId, deepLink });
+    return true;
+  }
+
+  const id = `n${createHash('sha256').update(String(dedupeKey)).digest('hex').slice(0, 32)}`;
+
+  try {
+    await databases.createDocument(
+      DB,
+      COL.notifications,
+      id,
+      {
+        userId,
+        title: String(title).slice(0, 128),
+        body: String(body).slice(0, 512),
+        type,
+        refId,
+        deepLink,
+        isRead: false,
+        createdAt: nowIso(),
+      },
+      [Permission.read(Role.user(userId)), Permission.update(Role.user(userId))],
+    );
+    return true;
+  } catch (e) {
+    // 409 is the expected outcome on every run after the first.
+    if (e.code !== 409) console.error('notifyOnce failed', dedupeKey, e.message);
+    return false;
   }
 }
 

@@ -11,7 +11,7 @@ import {
 
 import { messageOf } from './lib/api';
 import { api } from './lib/appwrite';
-import type { PhotoResult } from './lib/types';
+import type { PhotoResult, PillTone } from './lib/types';
 
 // ---------------------------------------------------------------------------
 // Data loading
@@ -128,16 +128,14 @@ export function Empty({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
-type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral';
-
-const TONES: Record<string, Tone> = {
+const TONES: Record<string, PillTone> = {
   alive: 'good', approved: 'good', fulfilled: 'good', answered: 'good', approve: 'good', ok: 'good', resolved: 'good',
   pending_review: 'warn', manual_review: 'warn', pending: 'warn', open: 'warn', review: 'warn', processing: 'info', triaged: 'info',
   rejected: 'bad', dead: 'bad', failed: 'bad', reject: 'bad', unavailable: 'bad', cancelled: 'neutral', closed: 'neutral',
   critical: 'bad', high: 'bad', medium: 'warn', low: 'neutral', at_risk: 'warn', missed: 'warn', skipped: 'neutral',
 };
 
-export function Pill({ value, tone }: { value: string; tone?: Tone }) {
+export function Pill({ value, tone }: { value: string; tone?: PillTone }) {
   const t = tone ?? TONES[value] ?? 'neutral';
   return <span className={`pill pill-${t}`}>{value.replace(/_/g, ' ')}</span>;
 }

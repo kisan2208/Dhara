@@ -5,6 +5,22 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/haptics.dart';
 import 'common.dart';
 
+/// How a screen asks for a photograph. Always [CameraCaptureScreen.push] in the
+/// running app.
+///
+/// Injectable solely so a widget test can drive a submission through to its
+/// outcome: the camera plugin cannot start under `flutter test`, and the
+/// outcomes a submission can have — approved, held for review, refused — are
+/// exactly the part that must not be got wrong. There is no gallery path here
+/// or anywhere else; a picked image could be any photo off the internet.
+typedef PhotoCapture =
+    Future<String?> Function(
+      BuildContext context, {
+      required String title,
+      String hint,
+      Widget? overlay,
+    });
+
 /// Full-screen in-app camera that returns the captured file path.
 ///
 /// Capture is deliberately in-app rather than through a gallery picker. A picked

@@ -253,6 +253,46 @@ test('trees never accepted are left out of species and city breakdowns', () => {
   assert.deepEqual(r.byCity, []);
 });
 
+test('a registered tree is not reported as a planted one', () => {
+  // An impact report saying "we planted fifty trees this month" when thirty
+  // were already growing there is the kind of claim it must not make.
+  const r = report({
+    trees: [
+      tree({ origin: 'planted' }),
+      tree({ origin: 'planted' }),
+      tree({ origin: 'existing' }),
+      tree({ origin: 'existing' }),
+      tree({ origin: 'existing' }),
+    ],
+  });
+
+  assert.equal(r.totals.treesPlanted, 2);
+  assert.equal(r.totals.treesRegistered, 3);
+  assert.equal(r.totals.trees, 5, 'and the combined figure is still available');
+  assert.deepEqual(r.byOrigin, { planted: 2, existing: 3 });
+
+  const month = r.series.find((x) => x.month === '2026-10');
+  assert.equal(month.treesPlanted, 2);
+  assert.equal(month.treesRegistered, 3);
+});
+
+test('a tree with no origin reads as planted, which is what it is', () => {
+  // Every row predating the attribute: the programme was planting-only.
+  const r = report({ trees: [tree()] });
+  assert.equal(r.totals.treesPlanted, 1);
+  assert.equal(r.totals.treesRegistered, 0);
+});
+
+test('survival and species counts cover both origins, because a tree is a tree', () => {
+  const r = report({
+    trees: [tree({ origin: 'planted' }), tree({ origin: 'existing', status: 'dead' })],
+  });
+  assert.equal(r.totals.acceptedTrees, 2);
+  assert.equal(r.totals.livingTrees, 1);
+  assert.equal(r.totals.survivalRate, 0.5);
+  assert.equal(r.bySpecies[0].trees, 2);
+});
+
 test('the report says which lists were cut short', () => {
   const r = report({ capped: { trees: true } });
   assert.deepEqual(r.capped, { trees: true, verifications: false, profiles: false, footprints: false });

@@ -118,22 +118,37 @@ export function buildReport({
 
   const blank = () => Object.fromEntries(window.map((m) => [m, 0]));
   const planted = blank();
+  const registered = blank();
   const checkins = blank();
   const newMembers = blank();
   const co2Grams = blank();
 
   // --- Trees -----------------------------------------------------------------
   const byStatus = {};
+  const byOrigin = { planted: 0, existing: 0 };
   const bySpecies = new Map();
   const byCity = new Map();
 
   for (const t of trees) {
     byStatus[t.status] = (byStatus[t.status] ?? 0) + 1;
+    // A tree that was already standing was registered, not planted. Counting
+    // the two together would let the report say "we planted fifty trees this
+    // month" when thirty of them were growing there before anybody arrived —
+    // which is the kind of claim an impact report must not make.
+    //
+    // Rows predating the attribute read as 'planted', which is correct: the
+    // programme was planting-only until existing-tree registration shipped.
+    const wasPlanted = (t.origin ?? 'planted') !== 'existing';
+    byOrigin[wasPlanted ? 'planted' : 'existing'] =
+      (byOrigin[wasPlanted ? 'planted' : 'existing'] ?? 0) + 1;
 
-    // A tree that was never accepted is not "planted" for reporting.
+    // A tree that was never accepted is not counted for reporting.
     if (t.status !== 'rejected' && t.status !== 'pending_review') {
       const m = monthOf(t.plantedAt ?? t.$createdAt);
-      if (m && inWindow.has(m)) planted[m]++;
+      if (m && inWindow.has(m)) {
+        if (wasPlanted) planted[m]++;
+        else registered[m]++;
+      }
 
       const code = t.speciesCode ?? 'other';
       const row = bySpecies.get(code) ?? {
@@ -205,6 +220,9 @@ export function buildReport({
       trees: trees.length,
       livingTrees: living,
       acceptedTrees: accepted,
+      // Kept apart so neither figure can be quoted as the other.
+      treesPlanted: byOrigin.planted,
+      treesRegistered: byOrigin.existing,
       // Of trees that were accepted, the share still alive. Null with none.
       survivalRate: accepted > 0 ? round(living / accepted, 3) : null,
       approvedCheckins: approvedTotal,
@@ -213,9 +231,11 @@ export function buildReport({
       creditsSpent: profiles.reduce((s, p) => s + num(p.creditsSpent), 0),
     },
     byStatus,
+    byOrigin,
     series: window.map((m) => ({
       month: m,
       treesPlanted: planted[m],
+      treesRegistered: registered[m],
       checkins: checkins[m],
       newMembers: newMembers[m],
       co2CreditedGrams: co2Grams[m],

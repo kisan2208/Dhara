@@ -327,6 +327,64 @@ const _reasonStrings = {
   'ai_unavailable':
       'Our automatic photo check was not available, so a person will look at '
           'this before credits are released.',
+  // Emitted by the photo comparison in functions/api/src/lib/identity.js, which
+  // matches the new photo against the baseline photo taken when the tree was
+  // registered. Every one of these holds a submission for a person — none of
+  // them rejects it on its own, and the wording must not imply otherwise.
+  //
+  // None of them may imply the model identified the tree either. It compares
+  // photographs, which is a weaker thing (docs/dhara-ai-dataset-spec.md §1).
+  'identity_different_tree':
+      'This may not be the tree you registered. A person will compare the '
+          'photos before credits are released \u2014 a comparison is evidence, '
+          'not proof.',
+  'identity_uncertain':
+      'The photos could not settle whether this is the same tree, so a person '
+          'will compare them.',
+  'identity_insufficient_image':
+      'This photo cannot support a comparison. Stand back so the trunk and the '
+          'ground around it are both in frame. A person will look at this one.',
+  'identity_low_confidence':
+      'The photo comparison was not confident enough to confirm on its own, so '
+          'a person will check it.',
+  'identity_unavailable':
+      'The photo comparison was not available, so a person will look at this '
+          'before credits are released.',
+  'ai_no_tree_in_frame':
+      'We could not find a tree in the photo. Stand back far enough to get the '
+          'whole tree in frame.',
+  // Raised when registering a tree that was already standing, by the duplicate
+  // check in functions/api/src/lib/duplicates.js. A tree already on the books
+  // would otherwise be paid a monitoring reward twice every month.
+  'duplicate_tree_suspected':
+      'This looks like a tree that is already registered. A person will '
+          'compare the photos.',
+  'duplicate_check_uncertain':
+      'There is a registered tree nearby and the photos could not settle '
+          'whether it is this same one, so a person will compare them.',
+  'duplicate_same_owner_nearby':
+      'You already have a tree registered a few steps from here. A person will '
+          'check whether this is a different one.',
+  // The one cross-check between what was claimed and what the photo shows:
+  // nobody plants a full-grown tree.
+  'origin_stage_mismatch':
+      'This looks like a full-grown tree rather than a new planting. A person '
+          'will look at it \u2014 if the tree was already there, registering '
+          'it as an existing tree is the right thing to do.',
+  // Condition findings. A tree in trouble is still a tree: these hold the
+  // submission for a person, they do not write the tree off.
+  'health_dead_suspected':
+      'The tree looks like it may not have survived. A person will look at the '
+          'photo — nothing is decided automatically.',
+  'health_uncertain':
+      'We could not tell what condition the tree is in, so a person will look '
+          'at the photo.',
+  'reported_damaged':
+      'You reported the tree as damaged, so a person will read your note '
+          'alongside the photo.',
+  'reported_dead_suspected':
+      'You reported that the tree may not have survived. A person will look at '
+          'this — only a review can close a tree.',
 };
 
 class _ReasonBox extends StatelessWidget {

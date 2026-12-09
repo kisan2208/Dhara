@@ -7,6 +7,7 @@ import '../../../state/air_controller.dart';
 import '../../../state/footprint_controller.dart';
 import '../../../state/items_controller.dart';
 import '../../../state/leaderboard_controller.dart';
+import '../../../state/notifications_controller.dart';
 import '../../../state/rewards_controller.dart';
 import '../../../state/trees_controller.dart';
 import '../profile/profile_screen.dart';
@@ -199,6 +200,8 @@ Future<void> refreshDashboard(WidgetRef ref) async {
   ref.invalidate(airQualityProvider);
   ref.invalidate(speciesProvider);
   ref.invalidate(footprintHistoryProvider);
+  // The bell's badge, which is otherwise only read once per sign-in.
+  ref.invalidate(unreadNotificationsProvider);
   await Future.wait([
     ref.read(treesControllerProvider.notifier).refresh(),
     ref.read(itemsControllerProvider.notifier).refresh(),

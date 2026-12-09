@@ -19,6 +19,7 @@ export function MonthBars({
   unit = '',
   color = 'var(--green)',
   integer = true,
+  summary,
 }: {
   title: string;
   months: string[];
@@ -27,6 +28,12 @@ export function MonthBars({
   color?: string;
   /** Whole-number axis, for counts. Off for measurements such as kilograms. */
   integer?: boolean;
+  /**
+   * Replaces the total in the caption. For a measurement that is re-read each
+   * month, such as a tree's height, adding the months together would print a
+   * number that means nothing.
+   */
+  summary?: string;
 }) {
   const peak = Math.max(0, ...values.filter(Number.isFinite));
   const top = integer ? integerTop(peak) : niceMax(peak);
@@ -39,7 +46,7 @@ export function MonthBars({
         <strong>{title}</strong>
         <span className="muted small">
           {' '}
-          · {total.toLocaleString('en-IN')} {unit}
+          · {summary ?? `${total.toLocaleString('en-IN')} ${unit}`}
         </span>
       </figcaption>
 

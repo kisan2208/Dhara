@@ -12,11 +12,13 @@ import '../../../data/models/profile.dart';
 import '../../../data/models/reward.dart';
 import '../../../state/auth_controller.dart';
 import '../../../state/leaderboard_controller.dart';
+import '../../../state/notifications_controller.dart';
 import '../../../state/rewards_controller.dart';
 import '../../widgets/common.dart';
 import '../footprint/footprint_screen.dart';
 import '../leaderboard/badges_screen.dart';
 import '../leaderboard/leaderboard_screen.dart';
+import '../notifications/notifications_screen.dart';
 import '../rewards/electricity_verify_screen.dart';
 import 'credit_history_screen.dart';
 import 'feedback_screen.dart';
@@ -37,6 +39,7 @@ class ProfileScreen extends ConsumerWidget {
             ref.invalidate(badgesProvider);
             ref.invalidate(creditHistoryProvider);
             ref.invalidate(electricityAccountProvider);
+            ref.invalidate(unreadNotificationsProvider);
             await ref.read(authControllerProvider.notifier).refreshProfile();
           },
           color: AppColors.green,
@@ -642,6 +645,7 @@ class _Links extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(electricityAccountProvider).value;
+    final unread = ref.watch(unreadBadgeProvider);
 
     final (billLabel, billTint) = switch (account) {
       null => ('Not linked yet', AppColors.inkFaint),
@@ -660,6 +664,13 @@ class _Links extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               children: [
+                _LinkRow(
+                  icon: Icons.notifications_rounded,
+                  label: 'Notifications',
+                  trailing: unread == 0 ? null : '$unread unread',
+                  trailingTint: unread == 0 ? null : AppColors.danger,
+                  onTap: () => NotificationsScreen.push(context),
+                ),
                 _LinkRow(
                   icon: Icons.emoji_events_rounded,
                   label: 'Leaderboard',

@@ -10,6 +10,7 @@ import { Login } from './pages/Login';
 import { Queue } from './pages/Queue';
 import { Report } from './pages/Report';
 import { Redemptions } from './pages/Redemptions';
+import { TreeDossier } from './pages/TreeDossier';
 import { Trees } from './pages/Trees';
 import { Users } from './pages/Users';
 import { Spinner, ToastProvider } from './ui';
@@ -82,6 +83,9 @@ function Gate() {
         <Route path="/report" element={<Report />} />
         <Route path="/users" element={<Users />} />
         <Route path="/trees" element={<Trees />} />
+        {/* Not in the sidebar: one tree's record is reached by drilling in from
+            the queue or a table, never browsed to on its own. */}
+        <Route path="/trees/:treeId" element={<TreeDossier />} />
         <Route path="/feedback" element={<Feedback />} />
         <Route path="/flags" element={<Flags />} />
         <Route path="/redemptions" element={<Redemptions />} />

@@ -17,6 +17,7 @@ import '../../widgets/celebrate.dart';
 import '../../widgets/common.dart';
 import '../../widgets/gps_stamp.dart';
 import '../../widgets/tree_map.dart';
+import '../../widgets/tree_tracking_widgets.dart';
 
 /// Registers a new tree: pick a species, get a precise fix, photograph it.
 ///
@@ -464,14 +465,13 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
 
         const SizedBox(height: 14),
 
-        _GpsCard(
+        GpsAccuracyCard(
           locating: _locating,
           accuracy: _accuracy,
           fix: _fix,
           error: _locationError,
           onRetry: _retryLocating,
         ),
-
         if (conflict != null) ...[
           const SizedBox(height: 12),
           _TooCloseWarning(tree: conflict.$1, distanceM: conflict.$2),
@@ -768,172 +768,5 @@ class _SpeciesPicker extends StatelessWidget {
         ).animate(delay: (50 * e.key).ms).fadeIn().slideY(begin: 0.12, end: 0);
       }).toList(),
     );
-  }
-}
-
-class _GpsCard extends StatelessWidget {
-  const _GpsCard({
-    required this.locating,
-    required this.accuracy,
-    required this.fix,
-    required this.error,
-    required this.onRetry,
-  });
-
-  final bool locating;
-  final double? accuracy;
-  final LocationFix? fix;
-  final String? error;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    if (error != null) {
-      return DharaCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.location_off_rounded,
-                  color: AppColors.danger,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    error!,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.4,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                OutlinedButton(
-                  onPressed: onRetry,
-                  child: const Text('Try again'),
-                ),
-                const SizedBox(width: 10),
-                TextButton(
-                  onPressed: () =>
-                      const LocationService().openSettings(),
-                  child: const Text('Open settings'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    final good = fix != null && fix!.accuracyM <= Tunables.maxGpsAccuracyM;
-    final shown = accuracy;
-
-    return DharaCard(
-      gradient: good ? AppColors.treeGradient : null,
-      child: Column(
-        children: [
-          Row(
-            children: [
-              SizedBox(
-                width: 26,
-                height: 26,
-                child: locating
-                    ? CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: good ? Colors.white : AppColors.green,
-                      )
-                    : Icon(
-                        good
-                            ? Icons.check_circle_rounded
-                            : Icons.location_searching_rounded,
-                        color: good ? Colors.white : AppColors.amber,
-                        size: 24,
-                      ),
-              ),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      locating
-                          ? 'Getting a precise fix\u2026'
-                          : good
-                              ? 'Location locked'
-                              : 'Signal not precise enough',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: good ? Colors.white : AppColors.forest,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      shown == null
-                          ? 'Hold still for a moment'
-                          : 'Accurate to about ${shown.round()} m',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: good
-                            ? Colors.white.withValues(alpha: 0.85)
-                            : AppColors.inkSoft,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (fix?.address case final address?) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(
-                  Icons.place_outlined,
-                  size: 15,
-                  color: good ? Colors.white70 : AppColors.inkFaint,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    address,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: good ? Colors.white70 : AppColors.inkSoft,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          if (!locating && !good && fix != null) ...[
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded, size: 17),
-                label: Text(
-                  'Retry \u00B7 need ${Tunables.maxGpsAccuracyM.round()} m or better',
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    ).animate().fadeIn();
   }
 }

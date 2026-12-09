@@ -1,4 +1,5 @@
 import { Client, Databases, Users, Account, Query, Storage } from 'node-appwrite';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 export const DB = process.env.APPWRITE_DATABASE_ID || 'dhara';
 
@@ -26,6 +27,7 @@ export const COL = {
   aiInspections: 'ai_inspections',
   adminActions: 'admin_actions',
   footprints: 'footprints',
+  treeMissedPeriods: 'tree_missed_periods',
 };
 
 export const BUCKET = {
@@ -149,6 +151,22 @@ function coerce(value, type) {
 }
 
 export const nowIso = () => new Date().toISOString();
+
+/**
+ * Constant-time comparison for a shared secret.
+ *
+ * Both sides are hashed to a fixed width first, so the comparison leaks neither
+ * the secret's bytes through timing nor its length through an early return.
+ * Used by the scheduled-task gate, which is the one place in this function
+ * where a caller presents a bearer secret rather than a session.
+ */
+export function secretMatches(given, expected) {
+  if (typeof given !== 'string' || typeof expected !== 'string') return false;
+  if (!given || !expected) return false;
+  const a = createHash('sha256').update(given).digest();
+  const b = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(a, b);
+}
 
 export function monthKey(date = new Date()) {
   const d = new Date(date);

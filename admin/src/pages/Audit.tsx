@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { PAGE_SIZE, useList } from '../hooks';
-import { formatDate, humanise } from '../lib/format';
+import { actionLabel, formatDate } from '../lib/format';
 import type { AdminAction } from '../lib/types';
 import { Empty, ErrorBox, PageHeader, Pager, Spinner } from '../ui';
 
@@ -35,7 +35,10 @@ export function Audit() {
                 <tr key={a.$id}>
                   <td>{formatDate(a.createdAt)}</td>
                   <td>{a.adminEmail || a.adminId}</td>
-                  <th scope="row">{humanise(a.action.replace('.', ' '))}</th>
+                  <th scope="row">
+                    {actionLabel(a.action)}
+                    <div className="muted small mono">{a.action}</div>
+                  </th>
                   <td className="mono">{[a.targetType, a.targetId].filter(Boolean).join(' ')}</td>
                   <td className="small mono">{a.detail || '—'}</td>
                 </tr>

@@ -13,6 +13,7 @@ import '../../../state/trees_controller.dart';
 import '../../widgets/camera_capture.dart';
 import '../../widgets/celebrate.dart';
 import '../../widgets/common.dart';
+import '../../widgets/tree_tracking_widgets.dart';
 
 /// The monthly check-in: prove you are standing at the tree, then photograph it.
 ///
@@ -36,6 +37,13 @@ class VerifyTreeScreen extends ConsumerStatefulWidget {
 
 class _VerifyTreeScreenState extends ConsumerState<VerifyTreeScreen> {
   final _height = TextEditingController();
+  final _conditionNote = TextEditingController();
+
+  /// What the owner says they can see, kept separate from whatever the photo
+  /// check concludes. Null until they answer: the server reads an absent
+  /// condition as "the owner did not say", and defaulting it to healthy would
+  /// be putting words in their mouth.
+  TreeHealth? _condition;
 
   LocationFix? _fix;
   double? _distance;
@@ -57,6 +65,7 @@ class _VerifyTreeScreenState extends ConsumerState<VerifyTreeScreen> {
   @override
   void dispose() {
     _height.dispose();
+    _conditionNote.dispose();
     super.dispose();
   }
 
@@ -131,7 +140,7 @@ class _VerifyTreeScreenState extends ConsumerState<VerifyTreeScreen> {
       title: 'Photograph ${_tree.displayName}',
       hint: 'A fresh photo from where you are standing. Reusing an old photo '
           'will be detected.',
-      overlay: _distance == null ? null : _DistanceBadge(metres: _distance!),
+      overlay: _distance == null ? null : DistanceBadge(metres: _distance!),
     );
     if (path == null || !mounted) return;
 
@@ -143,6 +152,8 @@ class _VerifyTreeScreenState extends ConsumerState<VerifyTreeScreen> {
             photoPath: path,
             fix: fix,
             heightCm: int.tryParse(_height.text.trim()) ?? _tree.heightCm,
+            condition: _condition?.wire ?? '',
+            conditionNote: _conditionNote.text,
           );
 
       if (!mounted) return;
@@ -223,7 +234,7 @@ class _VerifyTreeScreenState extends ConsumerState<VerifyTreeScreen> {
             ).animate(delay: 80.ms).fadeIn(),
             const SizedBox(height: 22),
 
-            _ProximityCard(
+            ProximityCard(
               locating: _locating,
               distance: _distance,
               accuracy: _accuracy,
@@ -251,7 +262,33 @@ class _VerifyTreeScreenState extends ConsumerState<VerifyTreeScreen> {
               ),
             ),
 
-            const SizedBox(height: 26),
+            const SizedBox(height: 22),
+
+            ConditionPicker(
+              value: _condition,
+              onChanged: (next) => setState(() => _condition = next),
+              subtitle:
+                  'Optional, and worth answering honestly. A tree bare of '
+                  'leaves out of season is dormant, not dead \u2014 say so and '
+                  'it counts as the living tree it is.',
+            ),
+
+            const SizedBox(height: 18),
+
+            TextField(
+              controller: _conditionNote,
+              maxLines: 3,
+              maxLength: 500,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Anything a reviewer should know (optional)',
+                alignLabelWithHint: true,
+                helperText: 'Grazed, branch broken, in flower \u2014 whatever '
+                    'you can see.',
+              ),
+            ),
+
+            const SizedBox(height: 18),
 
             FilledButton.icon(
               onPressed: _canCapture ? _captureAndSubmit : null,
@@ -272,200 +309,6 @@ class _VerifyTreeScreenState extends ConsumerState<VerifyTreeScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ProximityCard extends StatelessWidget {
-  const _ProximityCard({
-    required this.locating,
-    required this.distance,
-    required this.accuracy,
-    required this.error,
-    required this.inRadius,
-    required this.accurateEnough,
-    required this.onRetry,
-  });
-
-  final bool locating;
-  final double? distance;
-  final double? accuracy;
-  final String? error;
-  final bool inRadius;
-  final bool accurateEnough;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    if (error != null) {
-      return DharaCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.location_off_rounded,
-                  color: AppColors.danger,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    error!,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.4,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            OutlinedButton(
-              onPressed: onRetry,
-              child: const Text('Try again'),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final ready = inRadius && accurateEnough;
-    final d = distance;
-
-    // Fills as the user closes in, so walking toward the tree gives feedback.
-    final progress = d == null
-        ? 0.0
-        : (1 - (d / (Tunables.verifyRadiusM * 4))).clamp(0.0, 1.0);
-
-    return DharaCard(
-      gradient: ready ? AppColors.treeGradient : null,
-      child: Column(
-        children: [
-          Row(
-            children: [
-              ProgressRing(
-                progress: progress,
-                size: 62,
-                thickness: 6,
-                color: ready ? Colors.white : AppColors.amber,
-                track: ready
-                    ? Colors.white.withValues(alpha: 0.25)
-                    : AppColors.surfaceMuted,
-                child: locating
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: ready ? Colors.white : AppColors.green,
-                        ),
-                      )
-                    : Icon(
-                        ready
-                            ? Icons.check_rounded
-                            : Icons.directions_walk_rounded,
-                        color: ready ? Colors.white : AppColors.amber,
-                        size: 24,
-                      ),
-              ),
-              const SizedBox(width: 15),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      locating
-                          ? 'Finding you\u2026'
-                          : d == null
-                              ? 'Location unknown'
-                              : ready
-                                  ? 'You are at the tree'
-                                  : inRadius
-                                      ? 'Waiting for a better signal'
-                                      : 'Walk closer',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: ready ? Colors.white : AppColors.forest,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      d == null
-                          ? 'Hold still for a moment'
-                          : '${d.round()} m away'
-                              '${accuracy == null ? '' : ' \u00B7 \u00B1${accuracy!.round()} m'}',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: ready
-                            ? Colors.white.withValues(alpha: 0.85)
-                            : AppColors.inkSoft,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (!locating && !ready) ...[
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded, size: 17),
-                label: Text(
-                  inRadius
-                      ? 'Retry \u00B7 need ${Tunables.maxGpsAccuracyM.round()} m accuracy'
-                      : 'Recheck my distance',
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    ).animate().fadeIn();
-  }
-}
-
-/// Shown over the camera so the user can see they are still in range.
-class _DistanceBadge extends StatelessWidget {
-  const _DistanceBadge({required this.metres});
-
-  final double metres;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.check_circle_rounded,
-            color: AppColors.lime,
-            size: 15,
-          ),
-          const SizedBox(width: 7),
-          Text(
-            '${metres.round()} m from your tree',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
       ),
     );
   }

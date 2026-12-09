@@ -84,11 +84,12 @@ const report: Report = {
   generatedAt: '2026-10-18T00:00:00.000Z',
   months: ['2026-09', '2026-10'],
   capped: { trees: false, verifications: false, profiles: false, footprints: false },
-  totals: { members: 6, trees: 2, livingTrees: 2, acceptedTrees: 2, survivalRate: 1, approvedCheckins: 3, co2CreditedGrams: 4250, creditsIssued: 40, creditsSpent: 0 },
+  totals: { members: 6, trees: 3, livingTrees: 2, acceptedTrees: 2, survivalRate: 1, approvedCheckins: 3, co2CreditedGrams: 4250, creditsIssued: 40, creditsSpent: 0, treesPlanted: 2, treesRegistered: 1 },
   byStatus: { alive: 2 },
+  byOrigin: { planted: 2, existing: 1 },
   series: [
-    { month: '2026-09', treesPlanted: 0, checkins: 1, newMembers: 2, co2CreditedGrams: 1750 },
-    { month: '2026-10', treesPlanted: 2, checkins: 2, newMembers: 1, co2CreditedGrams: 2500 },
+    { month: '2026-09', treesPlanted: 0, treesRegistered: 1, checkins: 1, newMembers: 2, co2CreditedGrams: 1750 },
+    { month: '2026-10', treesPlanted: 2, treesRegistered: 0, checkins: 2, newMembers: 1, co2CreditedGrams: 2500 },
   ],
   bySpecies: [{ code: 'neem', name: 'Neem', trees: 2, alive: 2 }, { code: 'x', name: '=EVIL()', trees: 1, alive: 0 }],
   byCity: [{ city: 'Mumbai', trees: 1 }, { city: '+Nowhere', trees: 1 }],
@@ -100,11 +101,27 @@ describe('reportTables', () => {
 
   it('offers three tables with the headers a reader expects', () => {
     expect(tables.map((t) => t.key)).toEqual(['monthly', 'species', 'cities']);
-    expect(tables[0].headers).toEqual(['Month', 'Trees planted', 'Check-ins approved', 'New members', 'CO2 credited (kg)']);
+    expect(tables[0].headers).toEqual([
+      'Month',
+      'Trees planted',
+      'Trees registered (already standing)',
+      'Check-ins approved',
+      'New members',
+      'CO2 credited (kg)',
+    ]);
+  });
+
+  // A tree that was already standing was not planted by anybody this month.
+  // One combined column would let a spreadsheet claim it was.
+  it('keeps planted and registered in separate columns', () => {
+    expect(tables[0].rows).toEqual([
+      ['2026-09', 0, 1, 1, 2, 1.8],
+      ['2026-10', 2, 0, 2, 1, 2.5],
+    ]);
   });
 
   it('converts grams to kilograms for the CO2 column', () => {
-    expect(tables[0].rows).toEqual([['2026-09', 0, 1, 2, 1.8], ['2026-10', 2, 2, 1, 2.5]]);
+    expect(tables[0].rows.map((r) => r[r.length - 1])).toEqual([1.8, 2.5]);
   });
 
   it('every row has as many cells as there are headers', () => {

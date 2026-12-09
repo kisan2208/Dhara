@@ -137,14 +137,99 @@ export const COLLECTIONS = [
       S('aiVerdict', 1024),
       F('aiConfidence', false, 0, 0, 1),
       S('aiModel', 64),
+      // --- Tracking: condition, missed periods and recovery -----------------
+      //
+      // All optional with defaults, because this is added to a collection that
+      // already holds rows and a required attribute would have no value to
+      // give them. Every reader tolerates an empty string as "never assessed".
+      //
+      // Deliberately strings rather than enums: Appwrite cannot widen an enum
+      // attribute in place, so a sixth health label would fail to write on any
+      // project provisioned before that change. The accepted values are
+      // validated in code (lib/health.js) where they can grow safely.
+      //
+      // healthStatus: healthy | needs_care | damaged | dead_suspected | uncertain
+      S('healthStatus', 16),
+      F('healthConfidence', false, 0, 0, 1),
+      D('healthAssessedAt'),
+      // ai | admin | user — who produced the classification above.
+      S('healthSource', 16),
+      // The newest photo that actually passed review. The original
+      // plantPhotoFileId stays the permanent identity reference; this is the
+      // second image a comparison is made against.
+      S('lastApprovedPhotoFileId', 64),
+      // Distinct from lastVerifiedAt, which is stamped on every submission
+      // including ones held for review. This one only moves on an approval.
+      D('lastApprovedAt'),
+      // Lifetime total, as opposed to consecutiveMisses which resets on
+      // recovery. The durable record is tree_missed_periods; these are caches
+      // for display and are never the basis of an idempotency decision.
+      I('missedPeriods', false, 0, 0),
+      I('recoveryCount', false, 0, 0),
+      D('lastRecoveredAt'),
+      D('lastMissedProcessedAt'),
+      S('lastMissedPeriodKey', 7),
+      // SAME_TREE_LIKELY | DIFFERENT_TREE_SUSPECTED | UNCERTAIN |
+      // INSUFFICIENT_IMAGE — the last photo comparison against the baseline.
+      // Sized for the longest of those, which is 24 characters.
+      S('identityVerdict', 32),
+      F('identityConfidence', false, 0, 0, 1),
+      // Set only when a tree is permanently closed, which takes an audited
+      // admin decision. Inactivity alone never writes these.
+      D('closedAt'),
+      S('closedReason', 256),
+      // --- Where the tree came from --------------------------------------
+      //
+      // planted | existing. A declaration, not an inference: whether a sapling
+      // was planted by this member today or by somebody else last year is not
+      // reliably visible in a photograph. Defaulted to 'planted' so every row
+      // that predates this attribute reads correctly — the programme was
+      // planting-only until now, so that is what those trees are.
+      S('origin', 16, false, 'planted'),
+      // When the member registered an existing tree. Distinct from plantedAt,
+      // which for an existing tree is the registration time rather than a
+      // planting date nobody witnessed.
+      D('registeredAt'),
+      // sapling | young | mature | old | unknown, as last observed. Coarse on
+      // purpose: a photograph supports "sapling or mature tree" far better than
+      // an age in years.
+      S('maturity', 16),
+      // The species the model proposed, kept apart from speciesCode which is
+      // what the member chose. The two disagreeing is worth a reviewer's time,
+      // and overwriting the member's choice with a guess would be worse.
+      S('speciesObserved', 64),
+      F('speciesConfidence', false, 0, 0, 1),
+      // Up to several baseline photographs from different angles. An existing
+      // tree has no planting moment to anchor it, so its identity rests on the
+      // set of views taken at registration. Comma-joined file ids;
+      // plantPhotoFileId stays the primary reference of the set.
+      S('baselinePhotoFileIds', 256),
+      // Set when registration looked like a tree already on the books. Kept
+      // even after a reviewer clears it, because the near-miss is the useful
+      // record.
+      S('duplicateOfTreeId', 64),
+      F('duplicateConfidence', false, 0, 0, 1),
+      // The separation the duplicate decision actually measured. Stored rather
+      // than recomputed from the two trees' coordinates, because those can be
+      // corrected later and the evidence a reviewer sees should be the evidence
+      // the decision was made on.
+      F('duplicateDistanceM', false, 0, 0, 100000),
     ],
     indexes: [
       idx('idx_owner', ['ownerId']),
       idx('idx_owner_status', ['ownerId', 'status']),
       idx('idx_geohash', ['geohash']),
       idx('idx_status_next', ['status', 'nextVerifyAfter']),
+      // What the missed-window sweeper actually queries: living trees whose
+      // window has already closed. idx_status_next orders by the opening date,
+      // which is the wrong end of the window for that question.
+      idx('idx_status_window', ['status', 'verifyWindowEnd']),
       idx('idx_phash', ['plantPhash']),
       idx('idx_marker', ['markerCode'], IndexType.Unique),
+      idx('idx_health', ['healthStatus']),
+      // The admin panel reports the two workflows separately, so origin has to
+      // be filterable without a scan.
+      idx('idx_origin_status', ['origin', 'status']),
     ],
   },
 
@@ -174,14 +259,99 @@ export const COLLECTIONS = [
       S('aiVerdict', 1024),
       F('aiConfidence', false, 0, 0, 1),
       S('aiModel', 64),
+      // --- What kind of check-in this was, and what the photo showed --------
+      //
+      // on_time | late | recovery. The server decides this from the tree's own
+      // schedule and the server clock; a client-supplied value is ignored.
+      S('kind', 16),
+      B('isLate', false, false),
+      // How many periods this tree had already missed when the submission
+      // landed. Frozen here so the timeline still reads correctly after the
+      // counters on the tree are reset by a recovery.
+      I('missedPeriodsBefore', false, 0, 0),
+      // The scheduled calendar period this answers, which is not always the
+      // month it was submitted in: a window that opens on 28 February closes
+      // in March. monthKey stays the submission month because the credit
+      // idempotency key and the unique index are both built from it.
+      S('periodKey', 7),
+      S('healthStatus', 16),
+      F('healthConfidence', false, 0, 0, 1),
+      S('healthEvidence', 1024),
+      // SAME_TREE_LIKELY | DIFFERENT_TREE_SUSPECTED | UNCERTAIN |
+      // INSUFFICIENT_IMAGE
+      S('identityVerdict', 32),
+      F('identityConfidence', false, 0, 0, 1),
+      S('identityEvidence', 1024),
+      S('identityModel', 96),
+      // The photos this one was compared against, so a reviewer can see the
+      // exact set the model was shown. A comma-joined list, not a single id:
+      // a tree with both a planting photo and a newer approved one is compared
+      // against both. Sized for four 36-character Appwrite ids and their
+      // separators — the client's uploads use 20-character generated ids, so
+      // this has room to spare rather than silently truncating the last id
+      // into something that looks like a file that no longer exists.
+      S('comparedToFileId', 160),
+      // What the owner said, kept separate from what the model concluded.
+      S('userCondition', 16),
+      S('conditionNote', 512),
+      S('growthNote', 512),
+      // What the photographs showed about size, as against the height the
+      // member typed in. The two disagreeing is worth seeing.
+      S('growthObserved', 16),
+      S('maturity', 16),
       D('verifiedAt', true),
     ],
     indexes: [
       idx('idx_tree_month', ['treeId', 'monthKey'], IndexType.Unique),
       idx('idx_user', ['userId']),
       idx('idx_user_verifiedAt', ['userId', 'verifiedAt'], IndexType.Key, ['ASC', 'DESC']),
+      // The timeline query: one tree's observations, newest first.
+      idx('idx_tree_time', ['treeId', 'verifiedAt'], IndexType.Key, ['ASC', 'DESC']),
       idx('idx_status', ['status']),
       idx('idx_phash', ['phash']),
+      idx('idx_kind', ['kind']),
+    ],
+  },
+
+  {
+    id: 'tree_missed_periods',
+    name: 'Tree Missed Periods',
+    ...SERVER_ONLY,
+    // One row per calendar period a tree's check-in window closed on without a
+    // submission. This collection is the durable idempotency mechanism behind
+    // the missed-window sweeper: the unique index on (treeId, periodKey) is
+    // what makes a missed month countable exactly once, however many times the
+    // sweeper runs, however long it was down, and however many executions
+    // overlap. Rows are also written lazily by /tree/verify, so the counters
+    // stay correct even if the schedule never runs at all.
+    //
+    // A single mutable "last processed period" field on the tree cannot do this
+    // job: after an outage several periods need processing, and a crash midway
+    // would either lose some or double-count others.
+    attributes: [
+      S('treeId', 64, true),
+      S('userId', 64, true),
+      S('periodKey', 7, true),
+      D('windowOpenedAt'),
+      D('windowClosedAt'),
+      D('detectedAt', true),
+      // Which miss this was in the unbroken run, so "three months in a row" is
+      // answerable from the rows alone.
+      I('consecutiveIndex', false, 1, 1),
+      // Set when an approved recovery closes the gap. The row is never deleted:
+      // the history of the miss is the point.
+      B('recovered', false, false),
+      D('recoveredAt'),
+      S('recoveryVerificationId', 64),
+      // The status the tree was moved to when this miss was recorded, so the
+      // ladder it walked is auditable after the fact.
+      S('treeStatusAfter', 16),
+    ],
+    indexes: [
+      idx('idx_tree_period', ['treeId', 'periodKey'], IndexType.Unique),
+      idx('idx_tree', ['treeId']),
+      idx('idx_user_time', ['userId', 'detectedAt'], IndexType.Key, ['ASC', 'DESC']),
+      idx('idx_recovered', ['recovered']),
     ],
   },
 
@@ -755,7 +925,12 @@ export const CONFIG_SEED = [
   ['tree.vesting_months', '12', 'int', 'Monthly verifications before a tree fully vests'],
   ['tree.plant_confidence_min', '0.55', 'float', 'Minimum ML Kit plant-label confidence'],
   ['tree.verify_window_days', '7', 'int', 'Days the monthly verification window stays open'],
-  ['tree.grace_misses', '2', 'int', 'Consecutive misses before a tree is marked dead'],
+  ['tree.late_grace_days', '7', 'int', 'Days after the window closes that a late check-in still counts and no miss is recorded'],
+  ['tree.grace_misses', '2', 'int', 'Consecutive misses before a tree is escalated to "missed" and surfaced for an admin decision. Inactivity alone never marks a tree dead.'],
+  ['tree.recovery_max_months', '24', 'int', 'Longest gap, in missed periods, that can still be recovered in the app'],
+  ['tree.register_credits', '0', 'int', 'Credits for registering a tree that was already growing. Zero by design: mature trees are everywhere, so paying to photograph one is unbounded. Monitoring check-ins are the reward.'],
+  ['tree.duplicate_radius_m', '25', 'int', 'How far around a registration to look for a tree already on the books. Wider than min_spacing_m because an accepted GPS fix can be 20 m out.'],
+  ['tree.register_require_angles', '2', 'int', 'Baseline photographs required to register an existing tree'],
   ['fraud.phash_hamming_threshold', '8', 'int', 'Below this Hamming distance photos count as duplicates'],
   ['fraud.trust_score_block_below', '40', 'int', 'Auto-route to manual review below this trust score'],
   ['vision.ai_enabled', 'true', 'bool', 'Send tree photos to the server-side vision model'],
@@ -764,6 +939,11 @@ export const CONFIG_SEED = [
   ['vision.model', 'nvidia/nemotron-3.5-super-vl:free', 'string', 'OpenRouter vision model used to verify tree photos'],
   ['vision.on_unavailable', 'approve', 'string', 'When the vision model cannot answer: approve (rely on GPS/pHash/ML Kit) or review (hold for a person)'],
   ['vision.timeout_ms', '12000', 'int', 'Give up on the vision model after this long and fall back'],
+  ['vision.identity_enabled', 'true', 'bool', 'Compare each check-in photo against the original planting photo to judge whether it is the same tree'],
+  ['vision.identity_confidence_min', '0.6', 'float', 'Below this identity confidence a submission is held for a person to look at'],
+  ['vision.identity_hard_reject', 'false', 'bool', 'Let a confident "different tree" verdict reject outright. Off by default: a tree genuinely changes over a year, so this is held for review instead.'],
+  ['vision.identity_uncertain_action', 'review', 'string', 'What an UNCERTAIN identity comparison does on a routine check-in: review (the rule) or approve. A recovery always reviews regardless.'],
+  ['vision.baseline_consistency', 'true', 'bool', 'Compare an existing tree\'s baseline photographs with each other at registration, so two different trees cannot be submitted as one tree\'s identity. Only a confident contradiction holds a registration.'],
   ['bottle.credits_pet_bottle', '2', 'int', 'Credits for returning a PET bottle'],
   ['bottle.credits_glass_bottle', '3', 'int', 'Credits for returning a glass bottle'],
   ['bottle.credits_aluminium_can', '3', 'int', 'Credits for returning an aluminium can'],

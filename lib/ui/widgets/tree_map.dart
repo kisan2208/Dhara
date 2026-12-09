@@ -29,6 +29,7 @@ class TreeMap extends StatefulWidget {
   const TreeMap({
     super.key,
     required this.me,
+    this.center,
     this.trees = const [],
     this.spacingRingM,
     this.height = 280,
@@ -42,6 +43,15 @@ class TreeMap extends StatefulWidget {
 
   /// Live position. Null while the first fix is still settling.
   final LocationFix? me;
+
+  /// Where to point the map when there is no live position.
+  ///
+  /// For a screen that is about a *place* rather than about getting there: the
+  /// tree detail screen knows precisely where its tree stands and has no need
+  /// of the phone's position, but without this it sat on "Finding you on the
+  /// map" for a location it was already holding. [me] still wins when present,
+  /// so nothing changes for the planting flow.
+  final LatLng? center;
 
   /// Trees to draw. Only ones near [me] are worth passing; the widget does not
   /// filter, so the caller controls the cost.
@@ -120,6 +130,7 @@ class _TreeMapState extends State<TreeMap> {
   @override
   Widget build(BuildContext context) {
     final me = widget.me;
+    final focus = me == null ? widget.center : LatLng(me.lat, me.lng);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
@@ -127,7 +138,7 @@ class _TreeMapState extends State<TreeMap> {
         height: widget.height,
         // Centring the map on (0, 0) while waiting for a fix would drop the user
         // in the Atlantic and make the first frame look broken.
-        child: me == null
+        child: focus == null
             ? _MapPlaceholder(
                 error: widget.error,
                 onRetry: widget.onRetry,
@@ -138,7 +149,7 @@ class _TreeMapState extends State<TreeMap> {
                   FlutterMap(
                     mapController: _controller,
                     options: MapOptions(
-                      initialCenter: LatLng(me.lat, me.lng),
+                      initialCenter: focus,
                       initialZoom: 18,
                       minZoom: 3,
                       // 19 is as deep as OSM raster tiles go; past that the
@@ -173,7 +184,7 @@ class _TreeMapState extends State<TreeMap> {
 
                   if (widget.approximate) const _ApproximateNote(),
 
-                  if (!_follow)
+                  if (!_follow && me != null)
                     Positioned(
                       right: 10,
                       bottom: 10,
@@ -185,7 +196,7 @@ class _TreeMapState extends State<TreeMap> {
     );
   }
 
-  List<CircleMarker> _circles(LocationFix me) {
+  List<CircleMarker> _circles(LocationFix? me) {
     final circles = <CircleMarker>[];
 
     // Exclusion rings first, so the user's own dot draws over them.
@@ -205,7 +216,7 @@ class _TreeMapState extends State<TreeMap> {
       }
     }
 
-    if (widget.showAccuracyCircle && me.accuracyM > 0) {
+    if (me != null && widget.showAccuracyCircle && me.accuracyM > 0) {
       circles.add(
         CircleMarker(
           point: LatLng(me.lat, me.lng),
@@ -221,7 +232,7 @@ class _TreeMapState extends State<TreeMap> {
     return circles;
   }
 
-  List<Marker> _markers(LocationFix me) {
+  List<Marker> _markers(LocationFix? me) {
     return [
       for (final tree in widget.trees)
         Marker(
@@ -235,12 +246,15 @@ class _TreeMapState extends State<TreeMap> {
                 : () => widget.onTreeTap!(tree),
           ),
         ),
-      Marker(
-        point: LatLng(me.lat, me.lng),
-        width: 26,
-        height: 26,
-        child: const _MeDot(),
-      ),
+      // No dot without a position. Drawing one at the map's centre would put
+      // the user where the tree is, which is the opposite of what this is for.
+      if (me != null)
+        Marker(
+          point: LatLng(me.lat, me.lng),
+          width: 26,
+          height: 26,
+          child: const _MeDot(),
+        ),
     ];
   }
 }
