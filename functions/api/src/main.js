@@ -7,6 +7,7 @@ import { refreshLeaderboard, sync } from './routes/badges.js';
 import { submit as submitFeedback } from './routes/feedback.js';
 import { ADMIN_ROUTES } from './routes/admin.js';
 import { TASK_ROUTES, sweep } from './routes/tasks.js';
+import { RECHECK_ROUTES, recheck } from './routes/recheck.js';
 import * as footprint from './routes/footprint.js';
 import { isAdminPath, requireAdmin } from './lib/admin.js';
 
@@ -44,10 +45,10 @@ const ROUTES = {
   '/footprint/methodology': footprint.methodologyRoute,
   ...ADMIN_ROUTES,
   ...TASK_ROUTES,
+  ...RECHECK_ROUTES,
 };
 
 export const isTaskPath = (path) => String(path).startsWith('/tasks/');
-
 /**
  * Who may run scheduled maintenance.
  *
@@ -70,6 +71,36 @@ export const isTaskPath = (path) => String(path).startsWith('/tasks/');
 export function authorizeTask(req) {
   if (req.headers?.['x-appwrite-trigger'] === 'schedule') return true;
   return secretMatches(req.headers?.['x-dhara-task-key'], process.env.TASK_SECRET);
+}
+
+/**
+ * Everything that has to happen on a schedule, in the order it has to happen.
+ *
+ * Appwrite invokes a scheduled execution with no meaningful path, so the
+ * function has exactly one scheduled entry point and anything nightly must be
+ * composed here rather than given a schedule of its own. Both halves stay
+ * separately addressable — /tasks/sweep and /tasks/recheck — for a catch-up by
+ * hand.
+ *
+ * The sweep goes first because it is the half that cannot be deferred: a
+ * check-in window that closed has to be recorded before the next one opens. It
+ * also moves no credits, so nothing below can cost it anything.
+ *
+ * The recheck is wrapped rather than awaited plainly. It talks to an outside
+ * model, which is the most likely thing in the run to fail, and a failure
+ * there must not discard the sweep's report — that report is how an operator
+ * knows the missed-window pass happened at all.
+ */
+export async function maintenance(ctx) {
+  const swept = await sweep(ctx);
+  let rechecked;
+  try {
+    rechecked = await recheck(ctx);
+  } catch (e) {
+    ctx.log(`maintenance: recheck failed: ${e?.message}`);
+    rechecked = { ok: false, error: String(e?.message ?? e).slice(0, 200) };
+  }
+  return { ...swept, recheck: rechecked };
 }
 
 function normalisePath(raw) {
@@ -121,7 +152,7 @@ export default async ({ req, res, log, error }) => {
       );
     }
 
-    const handler = scheduled && !isTaskPath(path) ? sweep : ROUTES[path];
+    const handler = scheduled && !isTaskPath(path) ? maintenance : ROUTES[path];
     if (!handler) {
       return res.json(
         { ok: false, error: { code: 'not_found', message: `Unknown task ${path}` } },

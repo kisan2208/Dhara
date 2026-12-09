@@ -44,9 +44,18 @@ Two things cannot be done from a script:
    status is an Appwrite user label, which only a server key can set, and that is
    what makes it safe for the function to trust.
 
-`deploy` sets the daily missed-window sweep on the function's CRON schedule
+`deploy` sets the nightly maintenance run on the function's CRON schedule
 (`15 3 * * *`). If that call fails it says so and prints the console path to set
 it by hand — the code deploy still succeeds.
+
+The nightly run has two halves. The **missed-window sweep** records the check-in
+windows that closed with nothing submitted and sends the reminders that are due;
+it moves no credits. The **recheck** re-asks the vision model about check-ins
+that were held *only* because it was unreachable, and approves the ones that now
+pass — the one path that pays a member without a person agreeing to it, so it
+touches nothing with a real finding against it, never rejects anything, and logs
+every approval against `system` rather than an administrator. Turn it off with
+`vision.recheck_enabled`.
 
 ## Running the checks
 
@@ -88,7 +97,8 @@ command to fix it if they are not.
 | When is a check-in due, and what was missed? | `functions/api/src/lib/tree_schedule.js` |
 | How is a missed month counted exactly once? | `functions/api/src/lib/missed.js` |
 | Is this the same tree? | `functions/api/src/lib/identity.js` |
-| What runs on a schedule, and who may run it? | `functions/api/src/routes/tasks.js`, `main.js` → `authorizeTask` |
+| What runs on a schedule, and who may run it? | `functions/api/src/routes/tasks.js`, `main.js` → `authorizeTask`, `maintenance` |
+| When may a machine approve a check-in? | `functions/api/src/routes/recheck.js` → `retryable` |
 | Who is an administrator? | `functions/api/src/lib/admin.js` |
 | Which screen does a route show? | `lib/ui/router.dart` |
 | Every server route the app calls | `lib/core/services/api.dart` |

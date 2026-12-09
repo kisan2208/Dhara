@@ -3524,6 +3524,15 @@ from, because a run killed by the wall-clock limit is worse than one that stops
 cleanly. One tree's failure is caught and reported rather than abandoning the
 rest of the population.
 
+Appwrite invokes a scheduled execution with no meaningful path, so the function
+has exactly one scheduled entry point and anything nightly is composed there
+(`maintenance` in `main.js`): the sweep, then the recheck of §24A.11. The sweep
+goes first because it is the half that cannot be deferred — a window that closed
+has to be recorded before the next one opens — and because it moves no credits,
+so nothing after it can cost it anything. The recheck is wrapped rather than
+awaited plainly: it talks to an outside model, which is the likeliest thing in
+the run to fail, and a failure there must not discard the sweep's report.
+
 ### 24A.10 Reminders that do not nag
 
 The sweep sees every tree every night, so the schedule is expressed as "which
@@ -3551,6 +3560,85 @@ moved by the hundred and twentieth message.
 In-app only. There is no push delivery configured in this project — no Firebase
 dependency, no `google-services.json`, and nothing writes `profiles.fcmToken` —
 so nothing here claims to reach a locked phone.
+
+### 24A.11 Re-asking the model about an outage hold
+
+`routes/recheck.js`, on the same nightly schedule, after the sweep.
+
+With `vision.on_unavailable` set to `review`, a provider outage rejects nobody —
+it puts every check-in made during the outage into the review queue. Those
+submissions are not suspicious. Nothing was found wrong with them; nothing was
+*looked at*. Before this, the only way out was an administrator opening each one
+by hand.
+
+The asymmetry that makes it worth automating: **a missed month can never be paid
+retrospectively.** If an outage holds a check-in and nobody clears it before the
+member's next window opens, the member did everything right and lost a month's
+credit to our downtime. Re-asking the model costs one inference.
+
+This is the only path in Dhara that pays a member without a person agreeing to
+it, so the scope is deliberately narrow.
+
+**Eligibility — every one of these, or the row is left alone:**
+
+| Condition | Why |
+| --- | --- |
+| `status` is `manual_review` | nothing else is a held check-in |
+| every hold reason is `ai_unavailable` or `identity_unavailable` | those two, and only those two, mean "the model was asked and did not answer" |
+| at least one reason is recorded | an *empty* reason string means the trust gate held it, which is a person's call |
+| the account is not below `fraud.trust_score_block_below` | re-tested now, because the reason string cannot record that trust contributed |
+| `verifiedAt` is within `vision.recheck_max_age_hours` (72) | an outage lasts hours; a week-old hold was not caused by one |
+| the tree is `alive`, `at_risk` or `missed` | a closed tree is not something a retry should advance |
+| `vision.recheck_enabled` is on | an operator can stop machine approvals without a redeploy |
+
+An unrecognised reason token is **not** eligible. If a future reason is added and
+nobody updates `RETRYABLE`, the row waits for a person — which costs a click,
+where the permissive direction would pay for something nobody checked. The same
+reasoning covers a holding reason with no branch to re-examine it: `reconsider`
+compares what it examined against what held the row and declines if they differ.
+
+**What it re-runs.** Only the check that was unavailable. A row held for
+`identity_unavailable` alone has already been screened, and screening it again
+would spend an inference to re-derive an answer already on the row. A row held
+for both re-runs both and needs both to pass.
+
+**What an answer does:**
+
+- *Nothing outstanding* → approved through `approveVerification`, the same
+  function the administrator's button calls, with the same
+  `tree_verify:<treeId>:<monthKey>` key. One tree still earns at most once per
+  calendar month however its check-in was cleared.
+- *A finding* → the row stays in `manual_review`, with the outage notice
+  replaced by the reason it actually has. Strictly more for a reviewer to go on,
+  and the row is then permanently out of scope, because the question has been
+  answered.
+- *Still unavailable* → left untouched, not even a write. The next run tries
+  again until it ages out.
+
+**It never rejects and never docks trust.** A verdict that would have refused a
+live submission — `vision.ai_hard_reject` on a screen photo, `identity_hard_reject`
+on a different tree — becomes a written finding and a flag with
+`trustScoreDelta: 0`. The retry exists to give a member the benefit of a check
+that never ran; using it to penalise them for a verdict nobody has reviewed would
+turn a courtesy into a liability. Refusing a member's work stays a human
+decision.
+
+**Audit.** Every automatic approval writes an `admin_actions` row with
+`action: review.auto_approve` and `adminId: system` — deliberately not a real
+administrator's, so the log never implies a person reviewed what a machine
+cleared. Filtering the log by that id is how an operator audits exactly what the
+scheduler decided. The `/admin/trees/recheck` door is audited separately under
+the administrator who asked for the pass, so "a person asked for a recheck" and
+"a person approved this check-in" stay distinguishable.
+
+**Not in scope: held trees.** `/tree/plant` and `/tree/register` can also hold a
+submission on an outage, and those are deliberately left to a person. A held
+registration may have skipped duplicate detection entirely — that check also
+needs the model — so re-running only the identity comparison could approve a
+tree already on somebody else's books, which would pay two members every month
+for one tree. A planting also happens once per tree, so waiting for a human
+costs one review rather than a month of earnings. The asymmetry that justifies
+the retry is specific to the monthly check-in.
 
 <!--pagebreak-->
 

@@ -18,11 +18,21 @@ import {
   panelClass,
   photoComparison,
   splitMissedPeriods,
+  recheckSkipLabel,
+  recheckSummary,
   sweepSummary,
   toneClass,
   verificationGroups,
 } from './tracking';
-import type { DossierPhotos, MissedPeriod, SweepResult, TrackingStats, Tree, Verification } from './types';
+import type {
+  DossierPhotos,
+  MissedPeriod,
+  RecheckResult,
+  SweepResult,
+  TrackingStats,
+  Tree,
+  Verification,
+} from './types';
 
 const tracking = (over: Partial<TrackingStats> = {}): TrackingStats => ({
   alive: 10,
@@ -107,6 +117,24 @@ const sweep = (over: Partial<SweepResult> = {}): SweepResult => ({
   truncated: [],
   cursor: null,
   done: true,
+  ...over,
+});
+
+const recheckRun = (over: Partial<RecheckResult> = {}): RecheckResult => ({
+  startedAt: '2026-10-18T03:15:00.000Z',
+  finishedAt: '2026-10-18T03:15:12.000Z',
+  scanned: 0,
+  eligible: 0,
+  approved: 0,
+  credits: 0,
+  resolved: [],
+  stillUnavailable: 0,
+  skipped: {},
+  failures: [],
+  clamped: false,
+  cursor: null,
+  done: true,
+  enabled: true,
   ...over,
 });
 
@@ -794,5 +822,78 @@ describe('sweepSummary', () => {
   // exactly the wrong conclusion.
   it('says nothing about credits', () => {
     expect(sweepSummary(sweep({ scanned: 10, recorded: 4 })).toLowerCase()).not.toContain('credit');
+  });
+});
+
+describe('recheckSummary', () => {
+  it('reports a pass that found nothing to re-ask about', () => {
+    expect(recheckSummary(recheckRun())).toBe('0 held check-ins examined · 0 approved · 0 credits paid');
+  });
+
+  // The figure an operator checks first, so it is stated even when it is zero
+  // rather than left to be inferred from an absence.
+  it('always states what it paid', () => {
+    expect(recheckSummary(recheckRun({ scanned: 12, eligible: 4 }))).toContain('0 credits paid');
+  });
+
+  it('agrees with its own counts', () => {
+    expect(
+      recheckSummary(recheckRun({ scanned: 1, eligible: 1, approved: 1, credits: 10 })),
+    ).toBe('1 held check-in examined · 1 approved · 10 credits paid');
+  });
+
+  it('separates the ones that now have a real finding against them', () => {
+    const out = recheckSummary(
+      recheckRun({
+        scanned: 3,
+        eligible: 3,
+        approved: 1,
+        credits: 10,
+        resolved: [{ id: 'v2', reasons: ['identity_different_tree'] }],
+      }),
+    );
+    expect(out).toContain('1 answered and still held');
+  });
+
+  it('says when the model was still unreachable', () => {
+    expect(recheckSummary(recheckRun({ scanned: 5, eligible: 5, stillUnavailable: 5 }))).toContain(
+      '5 still unanswered',
+    );
+  });
+
+  it('names the failures, which one bad row must not hide', () => {
+    expect(
+      recheckSummary(recheckRun({ scanned: 9, failures: [{ id: 'v1', error: 'write failed' }] })),
+    ).toContain('1 failure');
+  });
+
+  it('says when there is more left to do', () => {
+    expect(recheckSummary(recheckRun({ scanned: 50, done: false, cursor: 'v50' }))).toContain(
+      'stopped early, run it again to continue',
+    );
+  });
+
+  // Running a pass that is switched off must not read as a pass that found
+  // nothing: the first calls for changing a setting, the second for nothing.
+  it('says plainly when it is turned off rather than reporting zeroes', () => {
+    const out = recheckSummary(recheckRun({ enabled: false }));
+    expect(out).toContain('turned off');
+    expect(out).toContain('vision.recheck_enabled');
+    expect(out).not.toContain('examined');
+  });
+});
+
+describe('recheckSkipLabel', () => {
+  // Each of these is a submission the pass declined on purpose. An operator
+  // looking at a run that approved nothing has to be able to see that.
+  it('explains why a check-in was left alone, in words', () => {
+    expect(recheckSkipLabel('has_real_reason')).toContain('not an outage');
+    expect(recheckSkipLabel('low_trust')).toContain('trust threshold');
+    expect(recheckSkipLabel('decided_meanwhile')).toContain('while the model was thinking');
+    expect(recheckSkipLabel('check_disabled')).toContain('switched off');
+  });
+
+  it('falls back to a readable form of an unknown reason', () => {
+    expect(recheckSkipLabel('some_new_reason')).toBe('some new reason');
   });
 });

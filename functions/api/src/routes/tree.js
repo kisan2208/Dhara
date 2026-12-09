@@ -30,6 +30,7 @@ import {
 } from '../lib/maturity.js';
 import { checkForDuplicate } from '../lib/duplicates.js';
 import { recordInspection } from '../lib/inspections.js';
+import { computeStreak } from '../lib/streak.js';
 import {
   listMissedPeriods,
   markPeriodsRecovered,
@@ -1395,18 +1396,7 @@ export async function history({ databases, user, body, config }) {
 }
 
 /** Consecutive calendar months, tolerating a same-month repeat. */
-export function computeStreak(lastVerifyAt, current, now = new Date()) {
-  if (!lastVerifyAt) return 1;
-  const last = new Date(lastVerifyAt);
-  const months =
-    (now.getUTCFullYear() - last.getUTCFullYear()) * 12 +
-    (now.getUTCMonth() - last.getUTCMonth());
-  if (months <= 0) return Math.max(1, current);
-  if (months === 1) return current + 1;
-  return 1;
-}
-
-async function isLowTrust(databases, userId, config) {
+export async function isLowTrust(databases, userId, config) {
   try {
     const profile = await databases.getDocument(DB, COL.profiles, userId);
     return (profile.trustScore ?? 100) < num(config['fraud.trust_score_block_below'], 40);

@@ -431,6 +431,37 @@ export interface SweepResult {
   done: boolean;
 }
 
+/**
+ * What one recheck pass did.
+ *
+ * Unlike the sweep this one *does* move credits, which is why every field
+ * below distinguishes a submission it approved from one it merely looked at.
+ * `approved` is the only count that cost anything.
+ */
+export interface RecheckResult {
+  startedAt: string;
+  finishedAt: string;
+  /** Held check-ins read this pass. */
+  scanned: number;
+  /** Of those, the ones held only by an outage and so eligible to be re-asked. */
+  eligible: number;
+  approved: number;
+  credits: number;
+  /** Rows where the model finally answered, and the answer was not a pass. */
+  resolved: { id: string; reasons: string[] }[];
+  /** Rows where the model was still unreachable, left exactly as found. */
+  stillUnavailable: number;
+  /** Why rows were passed over, by reason. */
+  skipped: Record<string, number>;
+  failures: { id: string; error: string }[];
+  /** True when a `now` in the future was pulled back to the present. */
+  clamped: boolean;
+  cursor: string | null;
+  done: boolean;
+  /** False when `vision.recheck_enabled` is off, in which case nothing ran. */
+  enabled: boolean;
+}
+
 export interface Flag extends Doc {
   userId: string;
   kind: string;

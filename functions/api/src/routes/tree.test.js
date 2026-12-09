@@ -1,7 +1,8 @@
 import test, { afterEach, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { history, plant, recover, verify, computeStreak } from './tree.js';
+import { history, plant, recover, verify } from './tree.js';
+import { computeStreak } from '../lib/streak.js';
 import { JPEG, fakeDb } from '../lib/fake_appwrite.js';
 import { listMissedPeriods, processMissedPeriods } from '../lib/missed.js';
 import { sweep } from './tasks.js';

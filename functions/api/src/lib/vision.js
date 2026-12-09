@@ -23,9 +23,72 @@
 import { normaliseHealth } from './health.js';
 import { normaliseMaturity } from './maturity.js';
 
-const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
-export const PROVIDER = 'openrouter';
-export const DEFAULT_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
+/**
+ * Which inference provider to talk to, resolved from the environment.
+ *
+ * Both providers speak the same OpenAI-shaped chat-completions API, so only
+ * three things actually differ: the URL, which variable holds the key, and one
+ * request field that only OpenRouter understands. Everything else in this
+ * module is provider-agnostic.
+ *
+ *   OPENROUTER_API_KEY  OpenRouter. The incumbent, and first in precedence so
+ *                       an existing deployment keeps behaving exactly as it did.
+ *   NVIDIA_API_KEY      NVIDIA's hosted catalogue (`nvapi-…` keys).
+ *   VISION_BASE_URL     Overrides the URL, for a NIM container you run
+ *                       yourself. That needs no key, so it is also the one way
+ *                       to run the checks with no credentials at all.
+ *   VISION_PROVIDER     Names the provider outright, for the case where more
+ *                       than one key is present and precedence would guess.
+ *
+ * Resolved per call rather than once at import, because a function instance is
+ * reused across executions and reading the environment at module load would
+ * freeze whatever was set the first time.
+ */
+const PROVIDERS = {
+  openrouter: {
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    keyVar: 'OPENROUTER_API_KEY',
+    // nvidia/nemotron-3.5-super-vl, served free through OpenRouter.
+    defaultModel: 'nvidia/nemotron-3.5-super-vl:free',
+  },
+  nvidia: {
+    url: 'https://integrate.api.nvidia.com/v1/chat/completions',
+    keyVar: 'NVIDIA_API_KEY',
+    // The vision-language Nemotron on NVIDIA's own catalogue. Note the model
+    // ids are not interchangeable with OpenRouter's slugs — no `:free`
+    // suffix, and the names differ.
+    defaultModel: 'nvidia/nemotron-nano-12b-v2-vl',
+  },
+};
+
+export function resolveProvider() {
+  const named = String(process.env.VISION_PROVIDER || '').toLowerCase();
+  const name = PROVIDERS[named]
+    ? named
+    : process.env.OPENROUTER_API_KEY
+      ? 'openrouter'
+      : process.env.NVIDIA_API_KEY
+        ? 'nvidia'
+        : 'openrouter';
+
+  const spec = PROVIDERS[name];
+  return {
+    name,
+    // A self-hosted container is reached by URL and authenticates by not being
+    // on the public internet, so the key stays optional there.
+    url: process.env.VISION_BASE_URL
+      ? `${String(process.env.VISION_BASE_URL).replace(/\/+$/, '')}/chat/completions`
+      : spec.url,
+    key: process.env[spec.keyVar] || null,
+    keyVar: spec.keyVar,
+    defaultModel: spec.defaultModel,
+    // `reasoning` is an OpenRouter extension. vLLM, which backs NIM, rejects
+    // unknown top-level fields, so sending it would fail every call.
+    isOpenRouter: name === 'openrouter',
+    selfHosted: Boolean(process.env.VISION_BASE_URL),
+  };
+}
+
 /**
  * The questions to ask about one photograph.
  *
@@ -304,7 +367,15 @@ function isDailyCap(status, bodyText) {
 
 /** The API key, or null. Kept in one place so no caller logs it by accident. */
 export function modelKey() {
-  return process.env.OPENROUTER_API_KEY || null;
+  const p = resolveProvider();
+  // A container you run yourself needs no key, so its absence is not a reason
+  // to skip the call.
+  return p.key || (p.selfHosted ? 'self-hosted' : null);
+}
+
+/** Provider name recorded on every `ai_inspections` row. */
+export function providerName() {
+  return resolveProvider().name;
 }
 
 /**
@@ -330,11 +401,22 @@ export async function requestCompletion({
   meta,
   log = () => {},
 }) {
+  const provider = resolveProvider();
   const key = modelKey();
   if (!key) {
-    meta.error = 'OPENROUTER_API_KEY not set';
+    meta.error = `${provider.keyVar} not set`;
     log(`vision: ${meta.error}`);
     return null;
+  }
+
+  // A model id carrying OpenRouter's `:free` suffix will be refused by any
+  // other provider. Worth naming, because the failure otherwise arrives as an
+  // opaque 400 and the cause is one stale config value.
+  if (!provider.isOpenRouter && /:free$/.test(String(model))) {
+    log(
+      `vision: "${model}" is an OpenRouter slug but the provider is ${provider.name}; ` +
+        `set vision.model to a ${provider.name} id such as "${provider.defaultModel}"`,
+    );
   }
 
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -343,12 +425,14 @@ export async function requestCompletion({
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const res = await fetch(ENDPOINT, {
+      const res = await fetch(provider.url, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${key}`,
-          'x-title': 'Dhara',
+          // Attribution header OpenRouter reads for its dashboard. Other
+          // providers have no use for it.
+          ...(provider.isOpenRouter ? { 'x-title': 'Dhara' } : {}),
         },
         signal: controller.signal,
         body: payload,
@@ -420,10 +504,11 @@ export async function inspectPhoto({
   config = {},
   log = () => {},
 }) {
-  const model = String(config['vision.model'] || DEFAULT_MODEL);
+  const provider = resolveProvider();
+  const model = String(config['vision.model'] || provider.defaultModel);
   const meta = {
     status: 'unavailable',
-    provider: PROVIDER,
+    provider: provider.name,
     model,
     latencyMs: 0,
     attempts: 0,
@@ -436,7 +521,7 @@ export async function inspectPhoto({
   }
 
   if (!modelKey()) {
-    meta.error = 'OPENROUTER_API_KEY not set';
+    meta.error = `${provider.keyVar} not set`;
     log(`vision: ${meta.error}`);
     return { verdict: null, meta };
   }
@@ -456,7 +541,9 @@ export async function inspectPhoto({
       // Reasoning models spend the whole token budget thinking and return an
       // empty answer (nemotron-3.5-super-vl: 2000 reasoning tokens, no
       // content, 20 s). A photo check gains nothing from it.
-      reasoning: { enabled: false },
+      // OpenRouter extension. vLLM, which backs NIM, refuses unknown
+      // top-level fields, so it is sent only where it is understood.
+      ...(provider.isOpenRouter ? { reasoning: { enabled: false } } : {}),
       response_format: { type: 'json_object' },
       messages: [
         {

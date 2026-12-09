@@ -20,6 +20,8 @@ export const CONFIG_SPEC = {
   'vision.identity_hard_reject': { type: 'bool', label: 'A "different tree" verdict may reject outright' },
   'vision.identity_uncertain_action': { type: 'enum', options: ['review', 'approve'], label: 'An uncertain photo match on a routine check-in' },
   'vision.baseline_consistency': { type: 'bool', label: 'Check a registration\'s own angles agree' },
+  'vision.recheck_enabled': { type: 'bool', label: 'Re-ask the AI about check-ins it could not answer for' },
+  'vision.recheck_max_age_hours': { type: 'int', min: 1, max: 720, label: 'How long a held check-in stays eligible for a recheck (hours)' },
 
   'tree.verify_radius_m': { type: 'int', min: 5, max: 500, label: 'Check-in radius (m)' },
   'tree.min_spacing_m': { type: 'int', min: 0, max: 50, label: 'Minimum tree spacing (m)' },

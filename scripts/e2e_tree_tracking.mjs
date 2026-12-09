@@ -203,7 +203,7 @@ async function cleanup() {
   }
 
   // Audit rows this run produced.
-  for (const action of ['trees.sweep', 'review.approve', 'review.reject']) {
+  for (const action of ['trees.sweep', 'trees.recheck', 'review.auto_approve', 'review.approve', 'review.reject']) {
     const r = await db
       .listDocuments(DB, 'admin_actions', [
         Query.equal('action', action),
@@ -586,6 +586,65 @@ async function main() {
     asMember.error?.code === 'forbidden' || asMember.error?.code === 'not_found',
     'a member session cannot run the sweeper',
     `a member reached the sweeper: ${JSON.stringify(asMember).slice(0, 160)}`,
+  );
+  const asMemberRecheck = await call(userJwt, '/tasks/recheck', {});
+  check(
+    asMemberRecheck.error?.code === 'forbidden' || asMemberRecheck.error?.code === 'not_found',
+    'nor the automatic recheck, which is the one task that pays credits',
+    `a member reached the recheck: ${JSON.stringify(asMemberRecheck).slice(0, 160)}`,
+  );
+
+  // --- The recheck only ever touches an outage hold ------------------------
+  //
+  // Run against the live population rather than a planted fixture: the claim
+  // worth testing here is the refusal, and the strongest evidence for it is
+  // that a pass over real data approves nothing it should not. A row held for
+  // a real reason is the normal case in any project with a review queue.
+  console.log('\nAutomatic recheck of outage holds');
+  const recheck1 = await call(adminJwt, '/admin/trees/recheck', { limit: 50 });
+  check(recheck1.ok, `the recheck ran: ${recheck1.data?.scanned} held check-ins examined`, `recheck: ${JSON.stringify(recheck1.error)}`);
+  check(
+    (recheck1.data?.approved ?? 0) <= (recheck1.data?.eligible ?? 0),
+    'it approved no more than it found eligible',
+    `approved ${recheck1.data?.approved} of ${recheck1.data?.eligible} eligible`,
+  );
+  check(
+    (recheck1.data?.skipped?.has_real_reason ?? 0) >= 0 && recheck1.data?.enabled !== false,
+    'and it is switched on, so the pass was real',
+    'vision.recheck_enabled is off, so this proved nothing',
+  );
+  if (recheck1.data?.resolved?.length) {
+    note(
+      `${recheck1.data.resolved.length} held check-in(s) now carry a real reason instead of an outage notice`,
+    );
+  }
+  for (const [why, n] of Object.entries(recheck1.data?.skipped ?? {})) {
+    note(`left for a person on purpose: ${n} × ${why}`);
+  }
+
+  // Rerunning must not pay again. The ledger keys guarantee it, but a second
+  // pass is the cheapest possible proof.
+  const recheck2 = await call(adminJwt, '/admin/trees/recheck', { limit: 50 });
+  check(
+    (recheck2.data?.approved ?? 0) === 0,
+    'a second pass approves nothing, because the first left nothing open',
+    `a rerun approved ${recheck2.data?.approved} more`,
+  );
+
+  const autoActions = await call(adminJwt, '/admin/list', {
+    list: 'actions',
+    filters: { action: 'review.auto_approve' },
+    limit: 25,
+  });
+  check(
+    autoActions.ok,
+    'automatic approvals are audited and listable',
+    `audit listing failed: ${JSON.stringify(autoActions.error)}`,
+  );
+  check(
+    (autoActions.data?.items ?? []).every((a) => a.adminId === 'system'),
+    'and attributed to the scheduler, never to an administrator',
+    'an automatic approval was recorded against a real administrator',
   );
 
   // --- Admin evidence surface ----------------------------------------------

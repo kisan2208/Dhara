@@ -1,7 +1,6 @@
 import { normaliseHealth, needsReviewForHealth } from './health.js';
 import {
-  DEFAULT_MODEL,
-  PROVIDER,
+  resolveProvider,
   mimeOf,
   modelKey,
   modelNum as numOr,
@@ -476,10 +475,11 @@ export async function comparePhotos({
   config = {},
   log = () => {},
 }) {
-  const model = String(config['vision.model'] || DEFAULT_MODEL);
+  const provider = resolveProvider();
+  const model = String(config['vision.model'] || provider.defaultModel);
   const meta = {
     status: 'unavailable',
-    provider: PROVIDER,
+    provider: provider.name,
     model,
     latencyMs: 0,
     attempts: 0,
@@ -498,7 +498,7 @@ export async function comparePhotos({
     return { comparison: null, meta };
   }
   if (!modelKey()) {
-    meta.error = 'OPENROUTER_API_KEY not set';
+    meta.error = `${provider.keyVar} not set`;
     log(`identity: ${meta.error}`);
     return { comparison: null, meta };
   }
@@ -539,7 +539,8 @@ export async function comparePhotos({
       model,
       temperature: 0,
       max_tokens: 1600,
-      reasoning: { enabled: false },
+      // See vision.js: an OpenRouter-only field, omitted elsewhere.
+      ...(provider.isOpenRouter ? { reasoning: { enabled: false } } : {}),
       response_format: { type: 'json_object' },
       messages: [
         {

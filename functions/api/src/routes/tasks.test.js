@@ -1,9 +1,9 @@
 import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 
-import main, { authorizeTask, isTaskPath } from '../main.js';
+import main, { authorizeTask, isTaskPath, maintenance } from '../main.js';
 import { sweep } from './tasks.js';
-import { fakeDb } from '../lib/fake_appwrite.js';
+import { JPEG, fakeDb, fakeStorage } from '../lib/fake_appwrite.js';
 import { CLOSING_SOON_DAYS, reminderFor, sendReminder } from '../lib/reminders.js';
 import { notifyOnce } from '../lib/ledger.js';
 
@@ -454,4 +454,112 @@ test('a reminder names the tree the member named', () => {
     config: CONFIG,
   });
   assert.match(unnamed.title, /Neem/);
+});
+
+// ---------------------------------------------------------------------------
+// What the nightly run is made of
+// ---------------------------------------------------------------------------
+
+/**
+ * Appwrite invokes a scheduled execution with no meaningful path, so there is
+ * exactly one scheduled entry point for the whole function. Anything that must
+ * happen nightly has to be composed into it — and if that composition is
+ * wrong, the missing half simply never runs on its own, silently, forever.
+ */
+
+const nightlyKey = process.env.OPENROUTER_API_KEY;
+
+function nightlyWorld() {
+  const db = fakeDb({
+    // A tree whose February window closed with nothing submitted.
+    trees: [tree({ $id: 't1' }), tree({ $id: 't2', nextVerifyAfter: '2026-03-02T08:00:00.000Z', verifyWindowEnd: '2026-03-09T08:00:00.000Z' })],
+    // And a March check-in on the second tree, held only because the model
+    // could not answer.
+    tree_verifications: [{
+      $id: 'v1', treeId: 't2', userId: 'u1', monthKey: '2026-03', periodKey: '2026-03',
+      kind: 'regular', missedPeriodsBefore: 0, photoFileId: 'march',
+      status: 'manual_review', rejectReason: 'identity_unavailable',
+      creditsAwarded: 0, verifiedAt: '2026-03-19T08:00:00.000Z',
+    }],
+    profiles: [{
+      $id: 'u1', userId: 'u1', name: 'Asha', creditsAvailable: 0, creditsLifetime: 0,
+      creditsSpent: 0, creditsPending: 0, xp: 0, level: 1, treesPlanted: 2, treesAlive: 2,
+      co2OffsetGrams: 0, streakCount: 0, longestStreak: 0, trustScore: 100, isBanned: false,
+      lastVerifyAt: '',
+    }],
+    species: [{ $id: 'neem', code: 'neem', name: 'Neem', creditsPerVerification: 10, co2PerYearGrams: 21000 }],
+  });
+
+  // t2 needs a baseline for the comparison to have a reference.
+  db.cols.trees.get('t2').plantPhotoFileId = 'baseline';
+  db.cols.trees.get('t2').speciesCode = 'neem';
+
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({
+        identity: 'SAME_TREE_LIKELY', identityConfidence: 0.92,
+        identityEvidence: ['same trunk'], treePresent: true, growth: 'grown',
+        health: 'healthy', healthConfidence: 0.9, healthEvidence: ['full canopy'],
+        isRealPhoto: true, concerns: [],
+      }) } }],
+    }),
+  });
+
+  return db;
+}
+
+afterEach(() => {
+  delete globalThis.fetch;
+  if (nightlyKey === undefined) delete process.env.OPENROUTER_API_KEY;
+  else process.env.OPENROUTER_API_KEY = nightlyKey;
+});
+
+test('the nightly run does both halves: the sweep and the recheck', async () => {
+  at('2026-03-20T03:15:00Z');
+  process.env.OPENROUTER_API_KEY = 'test-key';
+  const db = nightlyWorld();
+
+  const out = await maintenance({
+    databases: db,
+    storage: fakeStorage({ baseline: JPEG, march: JPEG }),
+    body: {},
+    config: { ...CONFIG, 'tree.credits_per_verification': 10, 'vision.retry_delay_ms': 1, 'xp.level_curve': [0, 100, 250] },
+    log: () => {},
+  });
+
+  // The sweep's half: windows that closed unattended were recorded.
+  assert.ok(out.scanned >= 2, 'the sweep walked the population');
+  assert.ok(db.count('tree_missed_periods') > 0, 'the sweep recorded what was missed');
+
+  // The recheck's half: the outage hold was re-asked about and approved.
+  assert.equal(out.recheck.scanned, 1);
+  assert.equal(out.recheck.approved, 1);
+  assert.equal(db.cols.tree_verifications.get('v1').status, 'approved');
+  assert.equal(db.cols.profiles.get('u1').creditsAvailable, 10);
+});
+
+test("a recheck that blows up still leaves the sweep's report intact", async () => {
+  // The recheck talks to an outside model, which is the likeliest thing in the
+  // run to fail. The sweep's report is how an operator knows the missed-window
+  // pass happened at all, so it must survive.
+  at('2026-03-20T03:15:00Z');
+  process.env.OPENROUTER_API_KEY = 'test-key';
+  const db = nightlyWorld();
+
+  const out = await maintenance({
+    databases: db,
+    storage: fakeStorage({ baseline: JPEG, march: JPEG }),
+    body: {},
+    config: { ...CONFIG, 'tree.credits_per_verification': 10, 'vision.retry_delay_ms': 1, 'xp.level_curve': [0, 100, 250] },
+    log: (m) => {
+      if (String(m).startsWith('recheck:')) throw new Error('log sink gone');
+    },
+  });
+
+  assert.ok(out.scanned >= 2, 'the sweep still reported what it did');
+  assert.ok(db.count('tree_missed_periods') > 0);
+  assert.equal(out.recheck.ok, false);
+  assert.match(out.recheck.error, /log sink gone/);
 });

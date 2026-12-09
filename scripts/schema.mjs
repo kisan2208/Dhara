@@ -308,6 +308,12 @@ export const COLLECTIONS = [
       // The timeline query: one tree's observations, newest first.
       idx('idx_tree_time', ['treeId', 'verifiedAt'], IndexType.Key, ['ASC', 'DESC']),
       idx('idx_status', ['status']),
+      // The nightly recheck's query: held check-ins recent enough that an
+      // outage could still be the reason they are held. `idx_status` alone
+      // would serve the equality and then filter the range by hand, which is
+      // fine for a small queue and not fine for a project that has been
+      // holding submissions for a year.
+      idx('idx_status_verifiedAt', ['status', 'verifiedAt'], IndexType.Key, ['ASC', 'ASC']),
       idx('idx_phash', ['phash']),
       idx('idx_kind', ['kind']),
     ],
@@ -944,6 +950,8 @@ export const CONFIG_SEED = [
   ['vision.identity_hard_reject', 'false', 'bool', 'Let a confident "different tree" verdict reject outright. Off by default: a tree genuinely changes over a year, so this is held for review instead.'],
   ['vision.identity_uncertain_action', 'review', 'string', 'What an UNCERTAIN identity comparison does on a routine check-in: review (the rule) or approve. A recovery always reviews regardless.'],
   ['vision.baseline_consistency', 'true', 'bool', 'Compare an existing tree\'s baseline photographs with each other at registration, so two different trees cannot be submitted as one tree\'s identity. Only a confident contradiction holds a registration.'],
+  ['vision.recheck_enabled', 'true', 'bool', 'Let the nightly run re-ask the vision model about check-ins that were held only because it was unreachable, and approve the ones that now pass. Only outage holds are eligible; any real finding still goes to a person.'],
+  ['vision.recheck_max_age_hours', '72', 'int', 'How long after a check-in the nightly recheck may still clear it. An outage lasts hours, so a hold older than this was not caused by one and is left for a person.'],
   ['bottle.credits_pet_bottle', '2', 'int', 'Credits for returning a PET bottle'],
   ['bottle.credits_glass_bottle', '3', 'int', 'Credits for returning a glass bottle'],
   ['bottle.credits_aluminium_can', '3', 'int', 'Credits for returning an aluminium can'],

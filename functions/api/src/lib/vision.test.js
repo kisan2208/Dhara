@@ -7,6 +7,7 @@ import {
   inspectPhoto,
   onUnavailable,
   parseVerdict,
+  resolveProvider,
   summarise,
   unfence,
 } from './vision.js';
@@ -355,4 +356,145 @@ test('feedback validation rejects a short message and a bad category', () => {
   assert.equal(validate({ category: 'bug', message: 'x'.repeat(10) }), null);
   assert.equal(validate({ category: 'nope', message: 'x'.repeat(10) }).code, 'invalid_category');
   assert.equal(validate({ category: 'bug', message: 'short' }).code, 'message_too_short');
+});
+
+
+// ---------------------------------------------------------------------------
+// Which provider gets the call
+// ---------------------------------------------------------------------------
+
+/**
+ * OpenRouter and NVIDIA's own catalogue both speak the OpenAI chat-completions
+ * shape, so the whole difference is a URL, a key variable and one request
+ * field. The field is the part that bites: `reasoning` is an OpenRouter
+ * extension, and vLLM — which backs NIM — refuses unknown top-level fields, so
+ * sending it to NVIDIA fails every call rather than being ignored.
+ */
+
+function onlyKey(which) {
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.NVIDIA_API_KEY;
+  delete process.env.VISION_PROVIDER;
+  delete process.env.VISION_BASE_URL;
+  if (which) process.env[which] = 'test-key-not-real';
+}
+
+afterEach(() => {
+  delete process.env.NVIDIA_API_KEY;
+  delete process.env.VISION_PROVIDER;
+  delete process.env.VISION_BASE_URL;
+});
+
+test('an OpenRouter key alone selects OpenRouter', () => {
+  onlyKey('OPENROUTER_API_KEY');
+  const p = resolveProvider();
+  assert.equal(p.name, 'openrouter');
+  assert.ok(p.url.startsWith('https://openrouter.ai/'));
+  assert.equal(p.isOpenRouter, true);
+});
+
+test('an NVIDIA key alone selects NVIDIA, with its own host and model id', () => {
+  onlyKey('NVIDIA_API_KEY');
+  const p = resolveProvider();
+  assert.equal(p.name, 'nvidia');
+  assert.ok(p.url.startsWith('https://integrate.api.nvidia.com/'));
+  assert.equal(p.isOpenRouter, false);
+  // Not interchangeable with the OpenRouter slug: no `:free` suffix, and a
+  // different name.
+  assert.equal(p.defaultModel, 'nvidia/nemotron-nano-12b-v2-vl');
+  assert.ok(!p.defaultModel.endsWith(':free'));
+});
+
+test('with both keys present OpenRouter wins, so an existing deployment does not move', () => {
+  onlyKey('OPENROUTER_API_KEY');
+  process.env.NVIDIA_API_KEY = 'also-set';
+  assert.equal(resolveProvider().name, 'openrouter');
+});
+
+test('VISION_PROVIDER settles it outright rather than leaving it to precedence', () => {
+  onlyKey('OPENROUTER_API_KEY');
+  process.env.NVIDIA_API_KEY = 'also-set';
+  process.env.VISION_PROVIDER = 'nvidia';
+  const p = resolveProvider();
+  assert.equal(p.name, 'nvidia');
+  assert.equal(p.key, 'also-set');
+});
+
+test('a self-hosted container is reached by URL and needs no key', () => {
+  onlyKey(null);
+  process.env.VISION_BASE_URL = 'http://localhost:8000/v1';
+  const p = resolveProvider();
+  assert.equal(p.selfHosted, true);
+  assert.equal(p.url, 'http://localhost:8000/v1/chat/completions');
+  assert.equal(p.key, null);
+});
+
+test('a trailing slash on the base URL does not double up', () => {
+  onlyKey(null);
+  process.env.VISION_BASE_URL = 'http://localhost:8000/v1/';
+  assert.equal(resolveProvider().url, 'http://localhost:8000/v1/chat/completions');
+});
+
+test('no key and no base URL means no provider to call', () => {
+  onlyKey(null);
+  assert.equal(resolveProvider().key, null);
+  assert.equal(resolveProvider().selfHosted, false);
+});
+
+test('the NVIDIA request omits the OpenRouter-only reasoning field', async () => {
+  onlyKey('NVIDIA_API_KEY');
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return reply(JSON.stringify(genuine));
+  };
+
+  const { meta } = await run({ ...cfg, 'vision.model': 'nvidia/nemotron-nano-12b-v2-vl' });
+
+  assert.equal(meta.status, 'ok');
+  assert.equal(meta.provider, 'nvidia', 'the row records which provider answered');
+  assert.ok(calls[0].url.startsWith('https://integrate.api.nvidia.com/'));
+
+  const body = JSON.parse(calls[0].init.body);
+  // The whole reason this branch exists: vLLM rejects the field outright.
+  assert.equal('reasoning' in body, false);
+  // Everything the model actually needs is still there.
+  assert.equal(body.response_format.type, 'json_object');
+  assert.equal(body.temperature, 0);
+  const image = body.messages[0].content.find((c) => c.type === 'image_url');
+  assert.ok(image.image_url.url.startsWith('data:image/jpeg;base64,'));
+
+  // OpenRouter's attribution header has no meaning elsewhere.
+  assert.equal('x-title' in calls[0].init.headers, false);
+  assert.equal(calls[0].init.headers.authorization, 'Bearer test-key-not-real');
+});
+
+test('an OpenRouter slug pointed at NVIDIA is called out by name', async () => {
+  // The config value seeded for OpenRouter carries a `:free` suffix that no
+  // other provider accepts. Left unexplained the failure arrives as an opaque
+  // 400, and the cause is one stale setting.
+  onlyKey('NVIDIA_API_KEY');
+  const logged = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return reply(JSON.stringify(genuine));
+  };
+
+  await run({ ...cfg, 'vision.model': 'nvidia/nemotron-3.5-super-vl:free' }, (m) =>
+    logged.push(String(m)),
+  );
+
+  const warned = logged.find((l) => l.includes('OpenRouter slug'));
+  assert.ok(warned, 'the mismatch is reported');
+  assert.match(warned, /nvidia\/nemotron-nano-12b-v2-vl/, 'and it names a usable id');
+});
+
+test('the missing-key message names the variable that is actually missing', async () => {
+  onlyKey('NVIDIA_API_KEY');
+  delete process.env.NVIDIA_API_KEY;
+  process.env.VISION_PROVIDER = 'nvidia';
+
+  const { verdict, meta } = await run();
+  assert.equal(verdict, null);
+  assert.equal(meta.status, 'unavailable');
+  assert.equal(meta.error, 'NVIDIA_API_KEY not set');
 });

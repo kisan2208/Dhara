@@ -14,6 +14,7 @@ import type {
   MissedPeriod,
   OriginLabel,
   PillTone,
+  RecheckResult,
   SweepResult,
   TrackingStats,
   Tree,
@@ -547,4 +548,53 @@ export function sweepSummary(result: SweepResult): string {
   // unfinished run is normal and the operator needs to know to run it again.
   if (!result.done) parts.push('stopped early, run it again to continue');
   return parts.join(' · ');
+}
+
+/**
+ * What a recheck pass did, in one line.
+ *
+ * Leads with what it approved, because that is the part that moved credits and
+ * the only part an operator needs to react to. States the credit figure even
+ * when it is zero: "nothing was approved" is the reassuring answer and should
+ * not have to be inferred from an absence.
+ */
+export function recheckSummary(result: RecheckResult): string {
+  if (result.enabled === false) return 'Automatic rechecks are turned off (vision.recheck_enabled).';
+
+  const parts = [
+    `${plural(result.scanned ?? 0, 'held check-in')} examined`,
+    `${result.approved ?? 0} approved`,
+    `${result.credits ?? 0} credits paid`,
+  ];
+  if (result.resolved?.length) {
+    parts.push(`${plural(result.resolved.length, 'answered and still held', 'answered and still held')}`);
+  }
+  if (result.stillUnavailable) parts.push(`${result.stillUnavailable} still unanswered`);
+  if (result.failures?.length) parts.push(plural(result.failures.length, 'failure'));
+  if (!result.done) parts.push('stopped early, run it again to continue');
+  return parts.join(' · ');
+}
+
+/**
+ * Why rows were passed over, in words rather than reason codes.
+ *
+ * Each of these is a submission the recheck deliberately left for a person, so
+ * an operator reading a pass that approved nothing can see that it declined on
+ * purpose rather than failing quietly.
+ */
+export const RECHECK_SKIP_LABELS: Record<string, string> = {
+  has_real_reason: 'held for a reason of their own, not an outage',
+  low_trust: 'on accounts below the trust threshold',
+  no_photo: 'with no photo to re-examine',
+  tree_gone: 'whose tree no longer exists',
+  tree_not_tracked: 'whose tree is closed or awaiting review',
+  no_baseline: 'whose tree has no original photo to compare against',
+  check_disabled: 'whose check is switched off in settings',
+  nothing_to_recheck: 'with a holding reason nothing here re-examines',
+  decided_meanwhile: 'decided by someone while the model was thinking',
+  row_gone: 'deleted while the pass was running',
+};
+
+export function recheckSkipLabel(key: string): string {
+  return RECHECK_SKIP_LABELS[key] ?? key.replace(/_/g, ' ');
 }
