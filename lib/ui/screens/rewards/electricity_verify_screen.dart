@@ -12,6 +12,7 @@ import '../../../core/utils/validators.dart';
 import '../../../state/rewards_controller.dart';
 import '../../widgets/camera_capture.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 
 /// One electricity distributor. [code] is what the server stores.
 class _Discom {
@@ -167,6 +168,7 @@ class _ElectricityVerifyScreenState
       appBar: AppBar(
         title: const Text('Electricity account'),
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: _submitting
               ? null
@@ -194,7 +196,7 @@ class _ElectricityVerifyScreenState
                   fontWeight: FontWeight.w800,
                   color: AppColors.forest,
                 ),
-          ).animate().fadeIn().slideY(begin: 0.2, end: 0),
+          ).animate().fadeIn().slideY(begin: 0.2, end: 0).gated,
           const SizedBox(height: 6),
           const Text(
             'We match the number you enter against your bill photo. Everything '
@@ -205,7 +207,7 @@ class _ElectricityVerifyScreenState
               fontWeight: FontWeight.w500,
               color: AppColors.inkSoft,
             ),
-          ).animate(delay: 80.ms).fadeIn(),
+          ).animate(delay: 80.ms).fadeIn().gated,
           const SizedBox(height: 24),
 
           _BillPhotoBox(
@@ -243,7 +245,7 @@ class _ElectricityVerifyScreenState
                     Haptics.select();
                     setState(() => _discom = value);
                   },
-          ).animate(delay: 160.ms).fadeIn().slideY(begin: 0.15, end: 0),
+          ).animate(delay: 160.ms).fadeIn().slideY(begin: 0.15, end: 0).gated,
 
           const SizedBox(height: 16),
 
@@ -264,7 +266,7 @@ class _ElectricityVerifyScreenState
               prefixIcon: Icon(Icons.pin_rounded),
             ),
             validator: Validate.consumerNo,
-          ).animate(delay: 220.ms).fadeIn().slideY(begin: 0.15, end: 0),
+          ).animate(delay: 220.ms).fadeIn().slideY(begin: 0.15, end: 0).gated,
 
           const SizedBox(height: 16),
 
@@ -276,7 +278,7 @@ class _ElectricityVerifyScreenState
               labelText: 'Name on the bill (optional)',
               prefixIcon: Icon(Icons.person_outline_rounded),
             ),
-          ).animate(delay: 280.ms).fadeIn().slideY(begin: 0.15, end: 0),
+          ).animate(delay: 280.ms).fadeIn().slideY(begin: 0.15, end: 0).gated,
 
           const SizedBox(height: 26),
 
@@ -295,7 +297,7 @@ class _ElectricityVerifyScreenState
                     ),
                   )
                 : const Text('Verify my account'),
-          ).animate(delay: 340.ms).fadeIn(),
+          ).animate(delay: 340.ms).fadeIn().gated,
 
           const SizedBox(height: 14),
           const Row(
@@ -347,7 +349,7 @@ class _ElectricityVerifyScreenState
           )
               .animate()
               .scale(duration: 480.ms, curve: Curves.easeOutBack)
-              .fadeIn(),
+              .fadeIn().gated,
         ),
         const SizedBox(height: 24),
         Text(
@@ -358,7 +360,7 @@ class _ElectricityVerifyScreenState
             fontWeight: FontWeight.w800,
             color: AppColors.forest,
           ),
-        ).animate(delay: 100.ms).fadeIn(),
+        ).animate(delay: 100.ms).fadeIn().gated,
         const SizedBox(height: 10),
         Text(
           result.message,
@@ -369,7 +371,7 @@ class _ElectricityVerifyScreenState
             fontWeight: FontWeight.w500,
             color: AppColors.inkSoft,
           ),
-        ).animate(delay: 160.ms).fadeIn(),
+        ).animate(delay: 160.ms).fadeIn().gated,
         if (!verified) ...[
           const SizedBox(height: 18),
           Container(
@@ -389,7 +391,7 @@ class _ElectricityVerifyScreenState
                 color: AppColors.inkSoft,
               ),
             ),
-          ).animate(delay: 220.ms).fadeIn(),
+          ).animate(delay: 220.ms).fadeIn().gated,
         ],
         const SizedBox(height: 28),
         FilledButton(
@@ -462,7 +464,7 @@ class _BillPhotoBox extends StatelessWidget {
             ),
           ],
         ),
-      ).animate(delay: 120.ms).fadeIn().slideY(begin: 0.12, end: 0);
+      ).animate(delay: 120.ms).fadeIn().slideY(begin: 0.12, end: 0).gated;
     }
 
     return Stack(
@@ -535,6 +537,6 @@ class _BillPhotoBox extends StatelessWidget {
           ),
         ),
       ],
-    ).animate().fadeIn();
+    ).animate().fadeIn().gated;
   }
 }

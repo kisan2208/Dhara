@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 
 /// Shown while the persisted Appwrite session is being restored.
 ///
@@ -41,7 +42,7 @@ class SplashScreen extends StatelessWidget {
                       curve: Curves.easeOutBack,
                       begin: const Offset(0.7, 0.7),
                     )
-                    .fadeIn(duration: 400.ms),
+                    .fadeIn(duration: 400.ms).gated,
                 const SizedBox(height: 28),
                 Text(
                   'Dhara',
@@ -49,7 +50,7 @@ class SplashScreen extends StatelessWidget {
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
                       ),
-                ).animate(delay: 200.ms).fadeIn().slideY(begin: 0.4, end: 0),
+                ).animate(delay: 200.ms).fadeIn().slideY(begin: 0.4, end: 0).gated,
                 const SizedBox(height: 6),
                 Text(
                   'Green Credits',
@@ -57,7 +58,7 @@ class SplashScreen extends StatelessWidget {
                         color: AppColors.limeSoft,
                         letterSpacing: 3,
                       ),
-                ).animate(delay: 340.ms).fadeIn(),
+                ).animate(delay: 340.ms).fadeIn().gated,
                 const SizedBox(height: 46),
                 const SizedBox(
                   width: 22,
@@ -66,7 +67,7 @@ class SplashScreen extends StatelessWidget {
                     strokeWidth: 2.2,
                     color: Colors.white70,
                   ),
-                ).animate(delay: 700.ms).fadeIn(),
+                ).animate(delay: 700.ms).fadeIn().gated,
               ],
             ),
           ),

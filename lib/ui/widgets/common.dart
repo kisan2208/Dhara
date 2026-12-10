@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:shimmer/shimmer.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_motion.dart';
+import '../../core/theme/app_spacing.dart';
 import '../../core/utils/haptics.dart';
 
 /// Card with the app's standard elevation-free, outlined look.
@@ -61,11 +63,7 @@ class DharaCard extends StatelessWidget {
 
     if (onTap == null) return body;
 
-    return _Pressable(
-      onTap: onTap!,
-      radius: radius,
-      child: body,
-    );
+    return _Pressable(onTap: onTap!, radius: radius, child: body);
   }
 }
 
@@ -100,9 +98,12 @@ class _PressableState extends State<_Pressable> {
         widget.onTap();
       },
       child: AnimatedScale(
-        scale: _down ? 0.97 : 1,
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
+        // A press that does not visibly respond feels broken, so when motion is
+        // switched off the haptic and the ripple-free tap still land — there is
+        // simply no scale to animate.
+        scale: _down && !AppMotion.of(context) ? 0.97 : 1,
+        duration: AppMotion.or(context, AppDuration.press),
+        curve: AppCurve.press,
         child: widget.child,
       ),
     );
@@ -132,12 +133,16 @@ class PressableScale extends StatelessWidget {
 /// displayed value: on every rebuild it resets the tween's `begin` to whatever
 /// the animation currently evaluates to. Passing `begin: 0` therefore gives a
 /// count-up on first appearance and a smooth delta on later changes.
+///
+/// With motion switched off it prints the number and stops there. A figure that
+/// races through two hundred intermediate values is unreadable to anyone who
+/// asked the system to hold still, and a credit balance is information first.
 class AnimatedCounter extends StatelessWidget {
   const AnimatedCounter({
     super.key,
     required this.value,
     this.style,
-    this.duration = const Duration(milliseconds: 850),
+    this.duration = AppDuration.count,
     this.prefix = '',
     this.suffix = '',
     this.formatter,
@@ -150,16 +155,20 @@ class AnimatedCounter extends StatelessWidget {
   final String suffix;
   final String Function(int)? formatter;
 
+  String _text(int shown) =>
+      '$prefix${formatter?.call(shown) ?? '$shown'}$suffix';
+
   @override
   Widget build(BuildContext context) {
+    if (AppMotion.of(context)) {
+      return Text(_text(value), style: style);
+    }
+
     return TweenAnimationBuilder<int>(
       tween: IntTween(begin: 0, end: value),
       duration: duration,
-      curve: Curves.easeOutCubic,
-      builder: (context, shown, _) => Text(
-        '$prefix${formatter?.call(shown) ?? '$shown'}$suffix',
-        style: style,
-      ),
+      curve: AppCurve.enter,
+      builder: (context, shown, _) => Text(_text(shown), style: style),
     );
   }
 }
@@ -174,6 +183,7 @@ class ProgressRing extends StatelessWidget {
     this.color = AppColors.green,
     this.track = AppColors.surfaceMuted,
     this.child,
+    this.semanticLabel,
   });
 
   final double progress;
@@ -183,23 +193,40 @@ class ProgressRing extends StatelessWidget {
   final Color track;
   final Widget? child;
 
+  /// What the ring is measuring, for a screen reader — "Vesting progress",
+  /// "Level progress". The percentage is announced from [progress], so this
+  /// only needs to name the thing.
+  final String? semanticLabel;
+
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: progress.clamp(0.0, 1.0)),
-      duration: const Duration(milliseconds: 900),
-      curve: Curves.easeOutCubic,
-      builder: (context, shown, _) => SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(
-          painter: _RingPainter(
-            progress: shown,
-            thickness: thickness,
-            color: color,
-            track: track,
+    final target = progress.clamp(0.0, 1.0);
+
+    return Semantics(
+      label: semanticLabel,
+      value: '${(target * 100).round()}%',
+      // The ring's own centre label would otherwise be read a second time,
+      // right after the percentage this node already announced.
+      child: ExcludeSemantics(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0, end: target),
+          // Zero, not a separate branch: the arc still has to land on [target],
+          // so the only thing motion preference changes is how long it takes.
+          duration: AppMotion.or(context, AppDuration.sweep),
+          curve: AppCurve.enter,
+          builder: (context, shown, _) => SizedBox(
+            width: size,
+            height: size,
+            child: CustomPaint(
+              painter: _RingPainter(
+                progress: shown,
+                thickness: thickness,
+                color: color,
+                track: track,
+              ),
+              child: Center(child: child),
+            ),
           ),
-          child: Center(child: child),
         ),
       ),
     );
@@ -280,38 +307,46 @@ class StatTile extends StatelessWidget {
     return DharaCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: tint.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
+      // One node instead of three. Read separately a tile announced its emoji
+      // ("deciduous tree"), then a bare number, then a label — and the number
+      // was meaningless by the time the label arrived. The Semantics sits
+      // inside the card so the card's own tap action is untouched.
+      child: Semantics(
+        label: '$label, $value',
+        excludeSemantics: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: tint.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppRadius.chip),
+              ),
+              child: Center(
+                child: emoji != null
+                    ? Text(emoji!, style: const TextStyle(fontSize: 19))
+                    : Icon(icon ?? Icons.eco_rounded, size: 20, color: tint),
+              ),
             ),
-            child: Center(
-              child: emoji != null
-                  ? Text(emoji!, style: const TextStyle(fontSize: 19))
-                  : Icon(icon ?? Icons.eco_rounded, size: 20, color: tint),
+            const SizedBox(height: AppSpace.md),
+            Text(
+              value,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: AppColors.forest,
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.forest,
-                ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.inkSoft,
-                ),
-          ),
-        ],
+            const SizedBox(height: AppSpace.hair),
+            Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.inkSoft),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -333,31 +368,49 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final title = Text(
+      this.title,
+      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w800,
+        color: AppColors.forest,
+      ),
+    );
+
+    final button = action == null
+        ? null
+        : TextButton(
+            onPressed: onAction == null
+                ? null
+                : () {
+                    Haptics.tap();
+                    onAction!();
+                  },
+            child: Text(action!),
+          );
+
+    // Side by side normally; stacked once the text is large enough that a
+    // heading and its action cannot share a line on a narrow phone. Squeezing
+    // both at 2x costs the heading most of its width, and ellipsising a section
+    // heading is worse than giving it its own line.
+    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.6;
+
     return Padding(
       padding: padding,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.forest,
-                  ),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                title,
+                if (button != null)
+                  Align(alignment: Alignment.centerLeft, child: button),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: title),
+                ?button,
+              ],
             ),
-          ),
-          if (action != null)
-            TextButton(
-              onPressed: onAction == null
-                  ? null
-                  : () {
-                      Haptics.tap();
-                      onAction!();
-                    },
-              child: Text(action!),
-            ),
-        ],
-      ),
     );
   }
 }
@@ -402,17 +455,17 @@ class EmptyState extends StatelessWidget {
               title,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.forest,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: AppColors.forest,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.inkSoft,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: AppColors.inkSoft),
             ),
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 22),
@@ -421,9 +474,7 @@ class EmptyState extends StatelessWidget {
                   Haptics.press();
                   onAction!();
                 },
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(200, 52),
-                ),
+                style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
                 child: Text(actionLabel!),
               ),
             ],
@@ -434,6 +485,12 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// Skeleton placeholders for a list that is still loading.
+///
+/// The shimmer sweep repeats for as long as the load takes, which makes it the
+/// one animation in the app that can run indefinitely. With motion switched off
+/// the bars are drawn flat and still — the layout is what communicates "content
+/// is coming", and the sweep was only ever decoration on top of it.
 class LoadingList extends StatelessWidget {
   const LoadingList({super.key, this.count = 4, this.height = 96});
 
@@ -442,21 +499,46 @@ class LoadingList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Shimmer.fromColors(
-      baseColor: AppColors.surfaceMuted,
-      highlightColor: Colors.white,
-      child: Column(
-        children: List.generate(
-          count,
-          (i) => Container(
-            height: height,
-            margin: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-            ),
+    final bars = Column(
+      children: List.generate(
+        count,
+        (i) => Container(
+          height: height,
+          margin: const EdgeInsets.fromLTRB(
+            AppSpace.gutter,
+            0,
+            AppSpace.gutter,
+            AppSpace.listGap,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(AppRadius.card),
           ),
         ),
+      ),
+    );
+
+    if (AppMotion.of(context)) {
+      // Flat bars need their own fill: the shimmer was supplying the visible
+      // tone, and plain white on white canvas would read as nothing at all.
+      return Semantics(
+        label: 'Loading',
+        child: ColorFiltered(
+          colorFilter: const ColorFilter.mode(
+            AppColors.surfaceMuted,
+            BlendMode.srcIn,
+          ),
+          child: bars,
+        ),
+      );
+    }
+
+    return Semantics(
+      label: 'Loading',
+      child: Shimmer.fromColors(
+        baseColor: AppColors.surfaceMuted,
+        highlightColor: Colors.white,
+        child: bars,
       ),
     );
   }
@@ -476,14 +558,18 @@ class ErrorRetry extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.cloud_off_rounded, size: 44, color: AppColors.inkFaint),
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 44,
+              color: AppColors.inkFaint,
+            ),
             const SizedBox(height: 14),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.inkSoft,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: AppColors.inkSoft),
             ),
             if (onRetry != null) ...[
               const SizedBox(height: 18),
@@ -539,12 +625,18 @@ class StatusPill extends StatelessWidget {
             Icon(icon, size: compact ? 11 : 13, color: color),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: compact ? 10.5 : 12,
-              fontWeight: FontWeight.w700,
+          // Flexible, so a long status in a narrow row wraps and makes the pill
+          // taller instead of overflowing it. Not ellipsised: these labels are
+          // the only non-colour signal of state, so losing their tail would
+          // leave colour carrying the meaning on its own.
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: compact ? 10.5 : 12,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -567,7 +659,9 @@ void showSnack(
         content: Row(
           children: [
             Icon(
-              isError ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
+              isError
+                  ? Icons.error_outline_rounded
+                  : Icons.check_circle_outline_rounded,
               color: isError ? const Color(0xFFFFB4B4) : AppColors.lime,
               size: 20,
             ),
@@ -576,7 +670,9 @@ void showSnack(
           ],
         ),
         duration: duration,
-        backgroundColor: isError ? const Color(0xFF43231F) : AppColors.forestInk,
+        backgroundColor: isError
+            ? const Color(0xFF43231F)
+            : AppColors.forestInk,
       ),
     );
 }

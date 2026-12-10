@@ -9,6 +9,7 @@ import '../../../data/models/reward.dart';
 import '../../../state/auth_controller.dart';
 import '../../../state/leaderboard_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 
 /// The full board, with a podium for the top three and the caller's own
 /// standing held in the header.
@@ -119,7 +120,7 @@ class LeaderboardScreen extends ConsumerWidget {
                   // would outlast the scroll and the row would appear late.
                   .animate(delay: (i < 10 ? 40 * i : 0).ms)
                   .fadeIn()
-                  .slideY(begin: 0.1, end: 0);
+                  .slideY(begin: 0.1, end: 0).gated;
             },
           ),
         ),
@@ -152,6 +153,7 @@ class _Header extends StatelessWidget {
           Row(
             children: [
               IconButton(
+                tooltip: 'Back',
                 onPressed: () {
                   Haptics.tap();
                   Navigator.of(context).maybePop();
@@ -354,7 +356,7 @@ class _MyStanding extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
       ),
       child: body,
-    ).animate(delay: 120.ms).fadeIn().slideY(begin: 0.15, end: 0);
+    ).animate(delay: 120.ms).fadeIn().slideY(begin: 0.15, end: 0).gated;
   }
 }
 
@@ -390,7 +392,7 @@ class _Podium extends StatelessWidget {
                   begin: 0.2,
                   end: 0,
                   curve: Curves.easeOutBack,
-                ),
+                ).gated,
           );
         }).toList(),
       ),

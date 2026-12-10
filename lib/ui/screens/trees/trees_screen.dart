@@ -10,6 +10,7 @@ import '../../../data/models/tree.dart';
 import '../../../state/auth_controller.dart';
 import '../../../state/trees_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/tree_tracking_widgets.dart';
 import '../home/dashboard_shell.dart';
 import '../notifications/notifications_screen.dart';
@@ -129,7 +130,7 @@ class _TreesScreenState extends ConsumerState<TreesScreen> {
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
-              ).animate(delay: 250.ms).scale(curve: Curves.easeOutBack).fadeIn(),
+              ).animate(delay: 250.ms).scale(curve: Curves.easeOutBack).fadeIn().gated,
         body: RefreshIndicator(
           onRefresh: () =>
               ref.read(treesControllerProvider.notifier).refresh(),
@@ -191,7 +192,7 @@ class _TreesScreenState extends ConsumerState<TreesScreen> {
                       ],
                     ],
                   ),
-                ).animate().fadeIn(duration: 320.ms),
+                ).animate().fadeIn(duration: 320.ms).gated,
               ),
 
               if (hasTrees)
@@ -307,7 +308,7 @@ class _TreesScreenState extends ConsumerState<TreesScreen> {
           itemBuilder: (context, i) => _TreeCard(tree: sorted[i])
               .animate(delay: (55 * i).ms)
               .fadeIn()
-              .slideY(begin: 0.12, end: 0),
+              .slideY(begin: 0.12, end: 0).gated,
         ),
       ),
     ];

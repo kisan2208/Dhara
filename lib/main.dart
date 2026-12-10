@@ -36,11 +36,11 @@ class DharaApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       routerConfig: ref.watch(routerProvider),
-      // Honour the user's font size preference, but bound it: the dashboard has
-      // dense numeric tiles that overflow at the largest system settings.
+      // Honour the user's font size preference, but bound the bottom end only.
+      // Large text is an accessibility need and is allowed through in full;
+      // screens are laid out to absorb it.
       builder: (context, child) => MediaQuery.withClampedTextScaling(
         minScaleFactor: 0.9,
-        maxScaleFactor: 1.3,
         child: child ?? const SizedBox.shrink(),
       ),
     );

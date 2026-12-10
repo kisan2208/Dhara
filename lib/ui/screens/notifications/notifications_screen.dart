@@ -10,6 +10,7 @@ import '../../../data/models/notification.dart';
 import '../../../state/notifications_controller.dart';
 import '../../../state/trees_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 import '../trees/recover_tree_screen.dart';
 import '../trees/tree_detail_screen.dart';
 import '../trees/verify_tree_screen.dart';
@@ -141,7 +142,7 @@ class _List extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
               child: _NotificationRow(
                 row: e.value,
-              ).animate(delay: (35 * e.key).ms).fadeIn(),
+              ).animate(delay: (35 * e.key).ms).fadeIn().gated,
             ),
           ),
         ],

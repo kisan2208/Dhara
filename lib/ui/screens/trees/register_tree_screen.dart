@@ -18,6 +18,7 @@ import '../../widgets/camera_capture.dart';
 import '../../widgets/celebrate.dart';
 import '../../widgets/common.dart';
 import '../../widgets/gps_stamp.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/tree_tracking_widgets.dart';
 
 /// Registering a tree that was already standing — `EXISTING_TREE_REGISTRATION`.
@@ -114,6 +115,34 @@ class _RegisterTreeScreenState extends ConsumerState<RegisterTreeScreen> {
   bool get _hasEnoughAngles => _photos.length >= _required;
 
   bool get _canSubmit => _fixIsGoodEnough && _hasEnoughAngles && !_submitting;
+
+  /// Why the button cannot be pressed, or null when it can.
+  ///
+  /// The location card states this in full, but it sits above the photo strip
+  /// and is easily scrolled past — which left a member staring at a greyed-out
+  /// button labelled "Register this tree" whose only nearby caption talked
+  /// about photographs. A disabled control has to say what it is waiting for,
+  /// next to itself, or it reads as broken.
+  String? get _blocker {
+    if (_submitting) return null;
+    if (!_hasEnoughAngles) {
+      final short = _required - _photos.length;
+      return 'Take $short more ${short == 1 ? 'photo' : 'photos'} of this tree.';
+    }
+    if (_locationError case final message?) return message;
+    if (_fix == null) {
+      return _locating
+          ? 'Finding where you are. This needs a sharp reading, so it can take '
+                'a few seconds outdoors.'
+          : 'No location yet. Tap Try again on the location card above.';
+    }
+    if (!_fixIsGoodEnough) {
+      return 'The location is only accurate to ±${_fix!.accuracyM.round()} m, and '
+          'it has to be within ±${Tunables.maxGpsAccuracyM.round()} m. Step into '
+          'the open and give it a moment.';
+    }
+    return null;
+  }
 
   /// The species code to send. "I don't know" maps to the seeded `other` row,
   /// which carries a conservative CO2 figure — a wrong species would be
@@ -305,6 +334,7 @@ class _RegisterTreeScreenState extends ConsumerState<RegisterTreeScreen> {
       appBar: AppBar(
         title: const Text('Register a tree'),
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: _submitting
               ? null
@@ -337,7 +367,7 @@ class _RegisterTreeScreenState extends ConsumerState<RegisterTreeScreen> {
             fontWeight: FontWeight.w800,
             color: AppColors.forest,
           ),
-        ).animate().fadeIn().slideY(begin: 0.2, end: 0),
+        ).animate().fadeIn().slideY(begin: 0.2, end: 0).gated,
         const SizedBox(height: 6),
         const Text(
           'Any age, any condition. A hollow banyan and a leafless neem in '
@@ -348,7 +378,7 @@ class _RegisterTreeScreenState extends ConsumerState<RegisterTreeScreen> {
             fontWeight: FontWeight.w500,
             color: AppColors.inkSoft,
           ),
-        ).animate(delay: 80.ms).fadeIn(),
+        ).animate(delay: 80.ms).fadeIn().gated,
 
         const SizedBox(height: 18),
         const RegisterRewardCard(),
@@ -480,7 +510,7 @@ class _RegisterTreeScreenState extends ConsumerState<RegisterTreeScreen> {
             fontWeight: FontWeight.w800,
             color: AppColors.forest,
           ),
-        ).animate().fadeIn().slideY(begin: 0.2, end: 0),
+        ).animate().fadeIn().slideY(begin: 0.2, end: 0).gated,
         const SizedBox(height: 6),
         const Text(
           'We record the exact spot. Every monthly check-in is measured '
@@ -491,7 +521,7 @@ class _RegisterTreeScreenState extends ConsumerState<RegisterTreeScreen> {
             fontWeight: FontWeight.w500,
             color: AppColors.inkSoft,
           ),
-        ).animate(delay: 80.ms).fadeIn(),
+        ).animate(delay: 80.ms).fadeIn().gated,
 
         const SizedBox(height: 20),
         GpsAccuracyCard(
@@ -544,23 +574,33 @@ class _RegisterTreeScreenState extends ConsumerState<RegisterTreeScreen> {
           label: Text(
             _submitting
                 ? 'Registering\u2026'
-                : _hasEnoughAngles
-                ? 'Register this tree'
-                : 'Take ${_required - _photos.length} more '
-                      '${_required - _photos.length == 1 ? 'photo' : 'photos'}',
+                : !_hasEnoughAngles
+                ? 'Take ${_required - _photos.length} more '
+                      '${_required - _photos.length == 1 ? 'photo' : 'photos'}'
+                : !_fixIsGoodEnough
+                ? 'Waiting for a location fix'
+                : 'Register this tree',
           ),
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
         ),
         const SizedBox(height: 10),
-        const Text(
-          'The photos have to come from the camera here and now. That is what '
-          'makes them evidence.',
+        // The reason it is disabled when it is, and what the photos are for
+        // otherwise. Never both: a caption about evidence sitting under a dead
+        // button is what made the location problem look like a photo problem.
+        Text(
+          _blocker ??
+              'The photos have to come from the camera here and now. That is '
+                  'what makes them evidence.',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 11,
             height: 1.45,
             fontWeight: FontWeight.w600,
-            color: AppColors.inkFaint,
+            // Darker than the usual caption so it reads as something to act
+            // on, but not the error red: waiting for a sharper fix is normal,
+            // not a fault. A genuine location error is already shown in full
+            // by the card above.
+            color: _blocker == null ? AppColors.inkFaint : AppColors.inkSoft,
           ),
         ),
         const SizedBox(height: 10),
@@ -1000,7 +1040,7 @@ class _RefusedCard extends StatelessWidget {
           ),
         ],
       ),
-    ).animate().fadeIn();
+    ).animate().fadeIn().gated;
   }
 }
 

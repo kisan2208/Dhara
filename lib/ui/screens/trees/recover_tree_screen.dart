@@ -13,6 +13,7 @@ import '../../../state/trees_controller.dart';
 import '../../widgets/camera_capture.dart';
 import '../../widgets/celebrate.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/tree_tracking_widgets.dart';
 
 /// Bringing a tree that has missed check-ins back onto its schedule.
@@ -236,6 +237,7 @@ class _RecoverTreeScreenState extends ConsumerState<RecoverTreeScreen> {
       appBar: AppBar(
         title: const Text('Recover this tree'),
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: _submitting
               ? null
@@ -255,7 +257,7 @@ class _RecoverTreeScreenState extends ConsumerState<RecoverTreeScreen> {
                 fontWeight: FontWeight.w800,
                 color: AppColors.forest,
               ),
-            ).animate().fadeIn().slideY(begin: 0.2, end: 0),
+            ).animate().fadeIn().slideY(begin: 0.2, end: 0).gated,
             const SizedBox(height: 6),
             Text(
               _tree.sinceLastApproved == null
@@ -268,7 +270,7 @@ class _RecoverTreeScreenState extends ConsumerState<RecoverTreeScreen> {
                 fontWeight: FontWeight.w600,
                 color: AppColors.inkSoft,
               ),
-            ).animate(delay: 60.ms).fadeIn(),
+            ).animate(delay: 60.ms).fadeIn().gated,
 
             const SizedBox(height: 18),
             const _WhatRecoveryDoes(),

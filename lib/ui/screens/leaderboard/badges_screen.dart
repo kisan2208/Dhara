@@ -14,15 +14,16 @@ import '../../../state/leaderboard_controller.dart';
 import '../../../state/trees_controller.dart';
 import '../../widgets/celebrate.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 
 /// Colour for a badge tier. Anything unrecognised falls back to bronze rather
 /// than disappearing, since tiers are server-defined and may grow.
 Color badgeTierColor(String tier) => switch (tier) {
-      'silver' => AppColors.silver,
-      'gold' => AppColors.gold,
-      'platinum' => AppColors.platinum,
-      _ => AppColors.bronze,
-    };
+  'silver' => AppColors.silver,
+  'gold' => AppColors.gold,
+  'platinum' => AppColors.platinum,
+  _ => AppColors.bronze,
+};
 
 /// The full badge catalog: earned ones in colour, the rest showing how close
 /// they are.
@@ -34,9 +35,9 @@ class BadgesScreen extends ConsumerWidget {
 
   static Future<void> push(BuildContext context) {
     Haptics.tap();
-    return Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const BadgesScreen()),
-    );
+    return Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => const BadgesScreen()));
   }
 
   @override
@@ -66,23 +67,23 @@ class BadgesScreen extends ConsumerWidget {
               ),
               ...switch (badges) {
                 AsyncError(:final error) => [
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: ErrorRetry(
-                        message: friendlyMessage(error),
-                        onRetry: () => ref.invalidate(badgesProvider),
-                      ),
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: ErrorRetry(
+                      message: friendlyMessage(error),
+                      onRetry: () => ref.invalidate(badgesProvider),
                     ),
-                  ],
+                  ),
+                ],
                 AsyncLoading() => const [
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.only(top: 24),
-                        child: LoadingList(count: 3, height: 120),
-                      ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 24),
+                      child: LoadingList(count: 3, height: 120),
                     ),
-                  ],
-                AsyncValue(:final value?) => _grid(value, stats),
+                  ),
+                ],
+                AsyncValue(:final value?) => _grid(context, value, stats),
               },
               const SliverToBoxAdapter(child: SizedBox(height: 40)),
             ],
@@ -92,7 +93,11 @@ class BadgesScreen extends ConsumerWidget {
     );
   }
 
-  List<Widget> _grid(List<BadgeItem> badges, BadgeStats stats) {
+  List<Widget> _grid(
+    BuildContext context,
+    List<BadgeItem> badges,
+    BadgeStats stats,
+  ) {
     if (badges.isEmpty) {
       return const [
         SliverFillRemaining(
@@ -108,36 +113,44 @@ class BadgesScreen extends ConsumerWidget {
 
     // Earned first, then whatever is closest to unlocking: the next reachable
     // goal is more useful than catalog order.
-    final sorted = [...badges]..sort((a, b) {
-      if (a.isEarned != b.isEarned) return a.isEarned ? -1 : 1;
-      if (a.isEarned && b.isEarned) {
-        return b.earnedAt!.compareTo(a.earnedAt!);
-      }
-      return stats.progressOf(b).compareTo(stats.progressOf(a));
-    });
+    final sorted = [...badges]
+      ..sort((a, b) {
+        if (a.isEarned != b.isEarned) return a.isEarned ? -1 : 1;
+        if (a.isEarned && b.isEarned) {
+          return b.earnedAt!.compareTo(a.earnedAt!);
+        }
+        return stats.progressOf(b).compareTo(stats.progressOf(a));
+      });
+
+    // The grid has to be told its cell shape up front, and a fixed ratio locks
+    // cell height to cell width — so large system text overflows it. Both
+    // numbers therefore follow the text scale: fewer, taller cells as the text
+    // grows. Three 3x-scaled badges across a 360pt phone would be unreadable
+    // even if they did fit.
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final columns = textScale > 1.6 ? 2 : 3;
+    // Baselines measured per column count, then given room to grow with the
+    // text. Over-tall cells only cost whitespace; short ones clip.
+    final ratio = (columns == 2 ? 0.95 : 0.72) / textScale.clamp(1.0, 2.0);
 
     return [
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
         sliver: SliverGrid.builder(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
-            // Tall enough for the medallion, a two-line title and the progress
-            // bar at the largest supported text scale.
-            childAspectRatio: 0.72,
+            childAspectRatio: ratio,
           ),
           itemCount: sorted.length,
           itemBuilder: (context, i) {
             final badge = sorted[i];
-            return _BadgeTile(
-              badge: badge,
-              progress: stats.progressOf(badge),
-            )
+            return _BadgeTile(badge: badge, progress: stats.progressOf(badge))
                 .animate(delay: (i < 12 ? 40 * i : 0).ms)
                 .fadeIn()
-                .scale(begin: const Offset(0.9, 0.9));
+                .scale(begin: const Offset(0.9, 0.9))
+                .gated;
           },
         ),
       ),
@@ -214,26 +227,26 @@ class BadgeStats {
   final int referrals;
 
   double progressOf(BadgeItem badge) => badge.progressFrom(
-        treesPlanted: treesPlanted,
-        treesAlive: treesAlive,
-        verifications: verifications,
-        bottlesReturned: bottlesReturned,
-        streak: streak,
-        creditsLifetime: creditsLifetime,
-        referrals: referrals,
-      );
+    treesPlanted: treesPlanted,
+    treesAlive: treesAlive,
+    verifications: verifications,
+    bottlesReturned: bottlesReturned,
+    streak: streak,
+    creditsLifetime: creditsLifetime,
+    referrals: referrals,
+  );
 
   /// The user's current count for whichever metric a badge tracks.
   int currentFor(BadgeItem badge) => switch (badge.metric) {
-        'trees_planted' => treesPlanted,
-        'trees_alive' => treesAlive,
-        'verifications' => verifications,
-        'bottles_returned' => bottlesReturned,
-        'streak' => streak,
-        'credits_lifetime' => creditsLifetime,
-        'referrals' => referrals,
-        _ => 0,
-      };
+    'trees_planted' => treesPlanted,
+    'trees_alive' => treesAlive,
+    'verifications' => verifications,
+    'bottles_returned' => bottlesReturned,
+    'streak' => streak,
+    'credits_lifetime' => creditsLifetime,
+    'referrals' => referrals,
+    _ => 0,
+  };
 }
 
 final badgeStatsProvider = Provider<BadgeStats>((ref) {
@@ -273,6 +286,7 @@ class _Header extends StatelessWidget {
           Row(
             children: [
               IconButton(
+                tooltip: 'Back',
                 onPressed: () {
                   Haptics.tap();
                   Navigator.of(context).maybePop();
@@ -326,9 +340,7 @@ class _Header extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      total == 0
-                          ? 'No badges yet'
-                          : '$earned of $total earned',
+                      total == 0 ? 'No badges yet' : '$earned of $total earned',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 16,
@@ -340,7 +352,7 @@ class _Header extends StatelessWidget {
                       profile == null
                           ? 'Badges pay a one-off credit bonus.'
                           : 'Level ${profile!.level} \u00B7 '
-                              '${profile!.levelTitle}',
+                                '${profile!.levelTitle}',
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 12,
@@ -355,7 +367,7 @@ class _Header extends StatelessWidget {
           ),
         ],
       ),
-    ).animate().fadeIn(duration: 320.ms);
+    ).animate().fadeIn(duration: 320.ms).gated;
   }
 }
 
@@ -485,23 +497,24 @@ class _BadgeSheet extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               ProgressRing(
-                progress: earned ? 1 : progress,
-                size: 88,
-                thickness: 7,
-                color: earned ? tint : AppColors.sage,
-                child: Text(
-                  badge.emoji,
-                  style: TextStyle(
-                    fontSize: 32,
-                    // Locked badges are dimmed rather than hidden, so the goal
-                    // still reads as a thing worth wanting.
-                    color: earned ? null : AppColors.inkFaint,
-                  ),
-                ),
-              )
+                    progress: earned ? 1 : progress,
+                    size: 88,
+                    thickness: 7,
+                    color: earned ? tint : AppColors.sage,
+                    child: Text(
+                      badge.emoji,
+                      style: TextStyle(
+                        fontSize: 32,
+                        // Locked badges are dimmed rather than hidden, so the goal
+                        // still reads as a thing worth wanting.
+                        color: earned ? null : AppColors.inkFaint,
+                      ),
+                    ),
+                  )
                   .animate()
                   .scale(duration: 460.ms, curve: Curves.easeOutBack)
-                  .fadeIn(),
+                  .fadeIn()
+                  .gated,
               const SizedBox(height: 18),
               Text(
                 badge.title,
@@ -546,20 +559,15 @@ class _BadgeSheet extends ConsumerWidget {
                   children: [
                     _SheetLine(
                       label: 'Goal',
-                      value: '${badge.threshold} '
+                      value:
+                          '${badge.threshold} '
                           '${_metricLabel(badge.metric, badge.threshold)}',
                     ),
                     if (!earned) ...[
                       const SizedBox(height: 9),
-                      _SheetLine(
-                        label: 'You have',
-                        value: '$current',
-                      ),
+                      _SheetLine(label: 'You have', value: '$current'),
                       const SizedBox(height: 9),
-                      _SheetLine(
-                        label: 'To go',
-                        value: '$remaining',
-                      ),
+                      _SheetLine(label: 'To go', value: '$remaining'),
                     ],
                     if (badge.bonusCredits > 0) ...[
                       const SizedBox(height: 9),

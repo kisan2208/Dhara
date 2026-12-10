@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_motion.dart';
 import '../../core/utils/haptics.dart';
 import 'common.dart';
+import 'motion.dart';
 
 /// The payoff sheet shown after anything that earns credits.
 ///
@@ -81,6 +83,7 @@ class _AwardSheet extends StatefulWidget {
 
 class _AwardSheetState extends State<_AwardSheet> {
   late final ConfettiController _confetti;
+  bool _started = false;
 
   bool get _celebrating => !widget.needsReview && widget.credits > 0;
 
@@ -88,7 +91,21 @@ class _AwardSheetState extends State<_AwardSheet> {
   void initState() {
     super.initState();
     _confetti = ConfettiController(duration: const Duration(seconds: 2));
-    if (_celebrating) _confetti.play();
+  }
+
+  /// Fires the confetti once, and only if motion is wanted.
+  ///
+  /// Not in [initState], because whether to play depends on [MediaQuery] and
+  /// the sheet is the most motion-heavy moment in the app — fourteen particles
+  /// under gravity is exactly what "reduce motion" is asking us not to do. The
+  /// credits, the reasons and the balance all still show; only the party is
+  /// cancelled.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (_celebrating && !AppMotion.of(context)) _confetti.play();
   }
 
   @override
@@ -119,35 +136,43 @@ class _AwardSheetState extends State<_AwardSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 74,
-                    height: 74,
-                    decoration: BoxDecoration(
-                      color: widget.needsReview
-                          ? AppColors.amber.withValues(alpha: 0.14)
-                          : AppColors.surfaceMuted,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: Text(
-                        widget.needsReview ? '\u{1F50D}' : widget.emoji,
-                        style: const TextStyle(fontSize: 33),
-                      ),
-                    ),
-                  )
+                        width: 74,
+                        height: 74,
+                        decoration: BoxDecoration(
+                          color: widget.needsReview
+                              ? AppColors.amber.withValues(alpha: 0.14)
+                              : AppColors.surfaceMuted,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Center(
+                          child: Text(
+                            widget.needsReview ? '\u{1F50D}' : widget.emoji,
+                            style: const TextStyle(fontSize: 33),
+                          ),
+                        ),
+                      )
                       .animate()
-                      .scale(duration: 450.ms, curve: Curves.easeOutBack)
-                      .fadeIn(),
+                      .scale(
+                        duration: const Duration(milliseconds: 450),
+                        curve: AppCurve.accent,
+                      )
+                      .fadeIn(duration: AppDuration.state)
+                      .gated,
                   const SizedBox(height: 18),
 
                   Text(
-                    widget.title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.forest,
-                    ),
-                  ).animate(delay: 90.ms).fadeIn().slideY(begin: 0.2, end: 0),
+                        widget.title,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.forest,
+                        ),
+                      )
+                      .animate(delay: 90.ms)
+                      .fadeIn()
+                      .slideY(begin: 0.2, end: 0)
+                      .gated,
 
                   if (total > 0 && !widget.needsReview) ...[
                     const SizedBox(height: 14),
@@ -185,19 +210,23 @@ class _AwardSheetState extends State<_AwardSheet> {
                           ),
                         ),
                       ],
-                    ).animate(delay: 150.ms).fadeIn(),
+                    ).animate(delay: 150.ms).fadeIn().gated,
                   ],
 
                   if (widget.streakBonus > 0 && !widget.needsReview) ...[
                     const SizedBox(height: 10),
                     StatusPill(
-                      label:
-                          '\u{1F525} ${widget.streakBonus} streak bonus included',
-                      color: AppColors.amber,
-                    ).animate(delay: 320.ms).fadeIn().scale(
+                          label:
+                              '\u{1F525} ${widget.streakBonus} streak bonus included',
+                          color: AppColors.amber,
+                        )
+                        .animate(delay: 320.ms)
+                        .fadeIn()
+                        .scale(
                           begin: const Offset(0.9, 0.9),
                           curve: Curves.easeOutBack,
-                        ),
+                        )
+                        .gated,
                   ],
 
                   if (widget.message.isNotEmpty) ...[
@@ -211,7 +240,7 @@ class _AwardSheetState extends State<_AwardSheet> {
                         fontWeight: FontWeight.w500,
                         color: AppColors.inkSoft,
                       ),
-                    ).animate(delay: 220.ms).fadeIn(),
+                    ).animate(delay: 220.ms).fadeIn().gated,
                   ],
 
                   if (widget.reasons.isNotEmpty) ...[
@@ -251,7 +280,7 @@ class _AwardSheetState extends State<_AwardSheet> {
                           ),
                         ],
                       ),
-                    ).animate(delay: 380.ms).fadeIn(),
+                    ).animate(delay: 380.ms).fadeIn().gated,
                   ],
 
                   const SizedBox(height: 22),
@@ -264,12 +293,12 @@ class _AwardSheetState extends State<_AwardSheet> {
                       },
                       child: Text(widget.actionLabel),
                     ),
-                  ).animate(delay: 430.ms).fadeIn(),
+                  ).animate(delay: 430.ms).fadeIn().gated,
                 ],
               ),
             ),
 
-            if (_celebrating)
+            if (_celebrating && !AppMotion.of(context))
               ConfettiWidget(
                 confettiController: _confetti,
                 blastDirection: math.pi / 2,
@@ -308,25 +337,24 @@ const _reasonStrings = {
   'poor_gps_accuracy': 'The GPS signal was weak.',
   'mocked_location': 'The location looked simulated.',
   'height_shrunk': 'The height entered was lower than last time.',
-  'new_account':
-      'New accounts are checked once before credits are released.',
+  'new_account': 'New accounts are checked once before credits are released.',
   'low_trust': 'Recent activity on this account is being reviewed.',
   'height_jump': 'The growth since last month looked unusually large.',
   // Emitted by the server-side vision check in functions/api/src/lib/vision.js.
   'ai_low_confidence':
       'Our checks were not confident about this photo, so a person will look '
-          'at it.',
+      'at it.',
   'ai_not_a_plant':
       'We could not find a real plant in the photo. Get the whole sapling in '
-          'frame with the ground visible.',
+      'frame with the ground visible.',
   'ai_species_mismatch':
       'The plant did not look like the species you picked. Check the species, '
-          'or send feedback if we got it wrong.',
+      'or send feedback if we got it wrong.',
   'ai_screen_photo':
       'That looked like a photo of a screen rather than a real tree.',
   'ai_unavailable':
       'Our automatic photo check was not available, so a person will look at '
-          'this before credits are released.',
+      'this before credits are released.',
   // Emitted by the photo comparison in functions/api/src/lib/identity.js, which
   // matches the new photo against the baseline photo taken when the tree was
   // registered. Every one of these holds a submission for a person — none of
@@ -336,55 +364,55 @@ const _reasonStrings = {
   // photographs, which is a weaker thing (docs/dhara-ai-dataset-spec.md §1).
   'identity_different_tree':
       'This may not be the tree you registered. A person will compare the '
-          'photos before credits are released \u2014 a comparison is evidence, '
-          'not proof.',
+      'photos before credits are released \u2014 a comparison is evidence, '
+      'not proof.',
   'identity_uncertain':
       'The photos could not settle whether this is the same tree, so a person '
-          'will compare them.',
+      'will compare them.',
   'identity_insufficient_image':
       'This photo cannot support a comparison. Stand back so the trunk and the '
-          'ground around it are both in frame. A person will look at this one.',
+      'ground around it are both in frame. A person will look at this one.',
   'identity_low_confidence':
       'The photo comparison was not confident enough to confirm on its own, so '
-          'a person will check it.',
+      'a person will check it.',
   'identity_unavailable':
       'The photo comparison was not available, so a person will look at this '
-          'before credits are released.',
+      'before credits are released.',
   'ai_no_tree_in_frame':
       'We could not find a tree in the photo. Stand back far enough to get the '
-          'whole tree in frame.',
+      'whole tree in frame.',
   // Raised when registering a tree that was already standing, by the duplicate
   // check in functions/api/src/lib/duplicates.js. A tree already on the books
   // would otherwise be paid a monitoring reward twice every month.
   'duplicate_tree_suspected':
       'This looks like a tree that is already registered. A person will '
-          'compare the photos.',
+      'compare the photos.',
   'duplicate_check_uncertain':
       'There is a registered tree nearby and the photos could not settle '
-          'whether it is this same one, so a person will compare them.',
+      'whether it is this same one, so a person will compare them.',
   'duplicate_same_owner_nearby':
       'You already have a tree registered a few steps from here. A person will '
-          'check whether this is a different one.',
+      'check whether this is a different one.',
   // The one cross-check between what was claimed and what the photo shows:
   // nobody plants a full-grown tree.
   'origin_stage_mismatch':
       'This looks like a full-grown tree rather than a new planting. A person '
-          'will look at it \u2014 if the tree was already there, registering '
-          'it as an existing tree is the right thing to do.',
+      'will look at it \u2014 if the tree was already there, registering '
+      'it as an existing tree is the right thing to do.',
   // Condition findings. A tree in trouble is still a tree: these hold the
   // submission for a person, they do not write the tree off.
   'health_dead_suspected':
       'The tree looks like it may not have survived. A person will look at the '
-          'photo — nothing is decided automatically.',
+      'photo — nothing is decided automatically.',
   'health_uncertain':
       'We could not tell what condition the tree is in, so a person will look '
-          'at the photo.',
+      'at the photo.',
   'reported_damaged':
       'You reported the tree as damaged, so a person will read your note '
-          'alongside the photo.',
+      'alongside the photo.',
   'reported_dead_suspected':
       'You reported that the tree may not have survived. A person will look at '
-          'this — only a review can close a tree.',
+      'this — only a review can close a tree.',
 };
 
 class _ReasonBox extends StatelessWidget {
@@ -435,6 +463,6 @@ class _ReasonBox extends StatelessWidget {
           );
         }).toList(),
       ),
-    ).animate(delay: 280.ms).fadeIn();
+    ).animate(delay: 280.ms).fadeIn().gated;
   }
 }

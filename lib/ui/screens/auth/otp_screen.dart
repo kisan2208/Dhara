@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../state/auth_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/otp_field.dart';
 
 /// Step two of signup: confirm the emailed 6-digit code.
@@ -112,6 +113,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
+          tooltip: 'Change email address',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: _busy ? null : _changeEmail,
         ),
@@ -133,13 +135,13 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
             )
                 .animate()
                 .scale(duration: 450.ms, curve: Curves.easeOutBack)
-                .fadeIn(),
+                .fadeIn().gated,
             const SizedBox(height: 22),
 
             Text('Check your email', style: text.headlineMedium)
                 .animate(delay: 80.ms)
                 .fadeIn()
-                .slideY(begin: 0.25, end: 0),
+                .slideY(begin: 0.25, end: 0).gated,
             const SizedBox(height: 8),
 
             Text.rich(
@@ -156,14 +158,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                   ),
                 ],
               ),
-            ).animate(delay: 150.ms).fadeIn(),
+            ).animate(delay: 150.ms).fadeIn().gated,
             const SizedBox(height: 34),
 
             OtpField(
               controller: _code,
               hasError: _hasError,
               onCompleted: _verify,
-            ).animate(delay: 220.ms).fadeIn().slideY(begin: 0.2, end: 0),
+            ).animate(delay: 220.ms).fadeIn().slideY(begin: 0.2, end: 0).gated,
             const SizedBox(height: 30),
 
             FilledButton(
@@ -178,7 +180,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                       ),
                     )
                   : const Text('Confirm'),
-            ).animate(delay: 300.ms).fadeIn().slideY(begin: 0.3, end: 0),
+            ).animate(delay: 300.ms).fadeIn().slideY(begin: 0.3, end: 0).gated,
             const SizedBox(height: 12),
 
             Center(
@@ -191,7 +193,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                       onPressed: _busy ? null : _resend,
                       child: const Text('Send a new code'),
                     ),
-            ).animate(delay: 360.ms).fadeIn(),
+            ).animate(delay: 360.ms).fadeIn().gated,
 
             Center(
               child: TextButton(

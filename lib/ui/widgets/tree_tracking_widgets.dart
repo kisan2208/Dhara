@@ -12,6 +12,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/haptics.dart';
 import '../../data/models/tree.dart';
 import 'common.dart';
+import 'motion.dart';
 
 /// Colour and icon per health state, shared by the list, the detail screen and
 /// the recovery flow.
@@ -827,7 +828,7 @@ class ProximityCard extends StatelessWidget {
           ],
         ],
       ),
-    ).animate().fadeIn();
+    ).animate().fadeIn().gated;
   }
 }
 
@@ -1174,7 +1175,7 @@ class GpsAccuracyCard extends StatelessWidget {
           ],
         ],
       ),
-    ).animate().fadeIn();
+    ).animate().fadeIn().gated;
   }
 }
 

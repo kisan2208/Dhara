@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/haptics.dart';
 import 'common.dart';
+import 'motion.dart';
 
 /// The full reading behind a location, laid out the way a GPS camera stamps a
 /// photo.
@@ -124,7 +125,7 @@ class GpsStampCard extends StatelessWidget {
           ),
         ],
       ),
-    ).animate().fadeIn(duration: 250.ms);
+    ).animate().fadeIn(duration: 250.ms).gated;
   }
 
   static String _compass(double deg) {

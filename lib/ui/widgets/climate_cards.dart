@@ -13,6 +13,7 @@ import '../../state/footprint_controller.dart';
 import '../../state/trees_controller.dart';
 import '../screens/footprint/footprint_screen.dart';
 import 'common.dart';
+import 'motion.dart';
 
 /// The EPA's own colours for each AQI category, so the card reads the same as
 /// every other air quality display the user has seen.
@@ -59,7 +60,7 @@ class AirQualityCard extends ConsumerWidget {
           child: body,
         ),
       ],
-    ).animate().fadeIn();
+    ).animate().fadeIn().gated;
   }
 
   Future<void> _enable(BuildContext context, WidgetRef ref) async {
@@ -435,7 +436,7 @@ class AverageTreeCard extends ConsumerWidget {
           ),
         ),
       ],
-    ).animate().fadeIn();
+    ).animate().fadeIn().gated;
   }
 }
 
@@ -465,7 +466,7 @@ class FootprintCard extends ConsumerWidget {
           child: body,
         ),
       ],
-    ).animate().fadeIn();
+    ).animate().fadeIn().gated;
   }
 }
 

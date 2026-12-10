@@ -11,6 +11,7 @@ import '../../../data/models/reward.dart';
 import '../../../state/auth_controller.dart';
 import '../../../state/rewards_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 import 'electricity_verify_screen.dart';
 
 /// The rewards catalog: what the credits are actually for.
@@ -124,7 +125,7 @@ class RewardsScreen extends ConsumerWidget {
             reward: sorted[i],
             profile: profile,
             account: account,
-          ).animate(delay: (50 * i).ms).fadeIn().slideY(begin: 0.12, end: 0),
+          ).animate(delay: (50 * i).ms).fadeIn().slideY(begin: 0.12, end: 0).gated,
         ),
       ),
     ];
@@ -191,7 +192,7 @@ class _Header extends StatelessWidget {
           ],
         ],
       ),
-    ).animate().fadeIn(duration: 320.ms);
+    ).animate().fadeIn(duration: 320.ms).gated;
   }
 }
 
@@ -288,7 +289,7 @@ class _ElectricityRow extends StatelessWidget {
           ],
         ),
       ),
-    ).animate(delay: 100.ms).fadeIn().slideY(begin: 0.12, end: 0);
+    ).animate(delay: 100.ms).fadeIn().slideY(begin: 0.12, end: 0).gated;
   }
 }
 
@@ -548,7 +549,7 @@ class _RedeemSheetState extends ConsumerState<_RedeemSheet> {
           child: Center(
             child: Text(_reward.icon, style: const TextStyle(fontSize: 31)),
           ),
-        ).animate().scale(duration: 420.ms, curve: Curves.easeOutBack).fadeIn(),
+        ).animate().scale(duration: 420.ms, curve: Curves.easeOutBack).fadeIn().gated,
         const SizedBox(height: 18),
         Text(
           _reward.title,
@@ -637,7 +638,7 @@ class _RedeemSheetState extends ConsumerState<_RedeemSheet> {
           child: const Center(
             child: Icon(Icons.check_rounded, size: 36, color: AppColors.green),
           ),
-        ).animate().scale(duration: 450.ms, curve: Curves.easeOutBack).fadeIn(),
+        ).animate().scale(duration: 450.ms, curve: Curves.easeOutBack).fadeIn().gated,
         const SizedBox(height: 18),
         Text(
           code != null && code.isNotEmpty ? 'Here is your code' : 'Request placed',
@@ -646,7 +647,7 @@ class _RedeemSheetState extends ConsumerState<_RedeemSheet> {
             fontWeight: FontWeight.w800,
             color: AppColors.forest,
           ),
-        ).animate(delay: 90.ms).fadeIn(),
+        ).animate(delay: 90.ms).fadeIn().gated,
         const SizedBox(height: 8),
         Text(
           code != null && code.isNotEmpty
@@ -871,7 +872,7 @@ class _RedemptionList extends ConsumerWidget {
                 ],
               ),
             ),
-          ).animate(delay: (45 * e.key).ms).fadeIn();
+          ).animate(delay: (45 * e.key).ms).fadeIn().gated;
         }).toList(),
       ),
     );

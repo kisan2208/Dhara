@@ -9,6 +9,7 @@ import '../../../data/models/feedback.dart';
 import '../../../state/feedback_controller.dart';
 import '../../widgets/camera_capture.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 
 /// Lets a user tell us something.
 ///
@@ -125,6 +126,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
       appBar: AppBar(
         title: const Text('Send feedback'),
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: _sending
               ? null
@@ -144,7 +146,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                     fontWeight: FontWeight.w800,
                     color: AppColors.forest,
                   ),
-            ).animate().fadeIn().slideY(begin: 0.2, end: 0),
+            ).animate().fadeIn().slideY(begin: 0.2, end: 0).gated,
             const SizedBox(height: 6),
             const Text(
               'A real person reads every note. Be as specific as you like.',
@@ -154,7 +156,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                 fontWeight: FontWeight.w500,
                 color: AppColors.inkSoft,
               ),
-            ).animate(delay: 80.ms).fadeIn(),
+            ).animate(delay: 80.ms).fadeIn().gated,
             const SizedBox(height: 22),
 
             ...FeedbackCategory.values.map(

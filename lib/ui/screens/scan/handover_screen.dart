@@ -9,6 +9,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../state/items_controller.dart';
+import '../../widgets/motion.dart';
 
 /// The sender's side of a handover: shows the token as a QR code to be scanned.
 ///
@@ -100,6 +101,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
             Align(
               alignment: Alignment.centerLeft,
               child: IconButton(
+                tooltip: 'Close',
                 icon: const Icon(Icons.close_rounded, color: Colors.white),
                 onPressed: () {
                   Haptics.tap();
@@ -134,7 +136,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
             fontSize: 21,
             fontWeight: FontWeight.w800,
           ),
-        ).animate().fadeIn().slideY(begin: 0.2, end: 0),
+        ).animate().fadeIn().slideY(begin: 0.2, end: 0).gated,
         const SizedBox(height: 8),
         Text(
           _expired
@@ -149,7 +151,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
             height: 1.45,
             fontWeight: FontWeight.w600,
           ),
-        ).animate(delay: 80.ms).fadeIn(),
+        ).animate(delay: 80.ms).fadeIn().gated,
         const SizedBox(height: 26),
 
         // White backing and near-black modules: a tinted or transparent QR is
@@ -181,7 +183,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
         )
             .animate(delay: 140.ms)
             .scale(duration: 420.ms, curve: Curves.easeOutBack)
-            .fadeIn(),
+            .fadeIn().gated,
 
         const SizedBox(height: 20),
 
@@ -193,7 +195,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
             },
             style: FilledButton.styleFrom(minimumSize: const Size(220, 50)),
             child: const Text('Back to scanner'),
-          ).animate().fadeIn()
+          ).animate().fadeIn().gated
         else
           _Countdown(left: _left, total: const Duration(seconds: 90)),
 
@@ -327,7 +329,7 @@ class _RouteChip extends StatelessWidget {
           ),
         ],
       ),
-    ).animate(delay: 220.ms).fadeIn();
+    ).animate(delay: 220.ms).fadeIn().gated;
   }
 }
 
@@ -353,7 +355,7 @@ class _HandoverDone extends StatelessWidget {
               size: 46,
             ),
           ),
-        ).animate().scale(duration: 500.ms, curve: Curves.easeOutBack).fadeIn(),
+        ).animate().scale(duration: 500.ms, curve: Curves.easeOutBack).fadeIn().gated,
         const SizedBox(height: 22),
         const Text(
           'Handover complete',
@@ -362,7 +364,7 @@ class _HandoverDone extends StatelessWidget {
             fontSize: 20,
             fontWeight: FontWeight.w800,
           ),
-        ).animate(delay: 120.ms).fadeIn(),
+        ).animate(delay: 120.ms).fadeIn().gated,
         const SizedBox(height: 8),
         Text(
           'The items are on their way back up the chain.',
@@ -372,7 +374,7 @@ class _HandoverDone extends StatelessWidget {
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
-        ).animate(delay: 180.ms).fadeIn(),
+        ).animate(delay: 180.ms).fadeIn().gated,
       ],
     );
   }

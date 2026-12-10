@@ -8,6 +8,7 @@ import '../../../core/utils/errors.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../state/items_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 import 'handover_screen.dart';
 import 'item_journey_screen.dart';
 
@@ -235,6 +236,7 @@ class _TopBar extends StatelessWidget {
             ),
           ),
           IconButton(
+            tooltip: torch ? 'Turn torch off' : 'Turn torch on',
             icon: Icon(
               torch ? Icons.flash_on_rounded : Icons.flash_off_rounded,
               color: torch ? AppColors.lime : Colors.white,
@@ -295,7 +297,7 @@ class _ScanFrame extends StatelessWidget {
                         end: (side - 3) / 2.5,
                         duration: 1800.ms,
                         curve: Curves.easeInOut,
-                      ),
+                      ).gated,
                 ),
               ),
             ),
@@ -351,7 +353,7 @@ class _BasketPanel extends StatelessWidget {
             ),
           ],
         ),
-      ).animate().fadeIn();
+      ).animate().fadeIn().gated;
     }
 
     return Container(
@@ -424,6 +426,7 @@ class _BasketPanel extends StatelessWidget {
                       onPressed: busy ? null : () => onLookup(code),
                     ),
                     IconButton(
+                      tooltip: 'Remove this item',
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(
                         Icons.close_rounded,
@@ -433,7 +436,7 @@ class _BasketPanel extends StatelessWidget {
                       onPressed: busy ? null : () => onRemove(code),
                     ),
                   ],
-                ).animate().fadeIn().slideX(begin: 0.06, end: 0);
+                ).animate().fadeIn().slideX(begin: 0.06, end: 0).gated;
               },
             ),
           ),
@@ -455,7 +458,7 @@ class _BasketPanel extends StatelessWidget {
           ),
         ],
       ),
-    ).animate().fadeIn().slideY(begin: 0.2, end: 0);
+    ).animate().fadeIn().slideY(begin: 0.2, end: 0).gated;
   }
 }
 
@@ -536,7 +539,7 @@ Future<void> showClaimResult(BuildContext context, ClaimResult result) {
               )
                   .animate()
                   .scale(duration: 420.ms, curve: Curves.easeOutBack)
-                  .fadeIn(),
+                  .fadeIn().gated,
               const SizedBox(height: 18),
               Text(
                 result.movedCount == 1
@@ -547,7 +550,7 @@ Future<void> showClaimResult(BuildContext context, ClaimResult result) {
                   fontWeight: FontWeight.w800,
                   color: AppColors.forest,
                 ),
-              ).animate(delay: 80.ms).fadeIn(),
+              ).animate(delay: 80.ms).fadeIn().gated,
               if (result.creditsAwardedToSender > 0) ...[
                 const SizedBox(height: 10),
                 StatusPill(

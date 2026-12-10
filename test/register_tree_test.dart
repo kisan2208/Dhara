@@ -394,4 +394,44 @@ void main() {
       );
     });
   });
+
+  /// Why a disabled submit button has to explain itself.
+  ///
+  /// Both screens gate submission on a GPS fix sharp enough to measure next
+  /// month's check-in against. The location card says so, but it sits above
+  /// the photo strip and scrolls away — so a member who had taken both
+  /// photographs met a greyed-out "Register this tree" with a caption
+  /// underneath about photographs being evidence. Everything on screen
+  /// pointed at the photos; the problem was the fix.
+  group('a blocked submit button says what it is waiting for', () {
+    testWidgets('counts the photographs still owed on the register screen', (
+      tester,
+    ) async {
+      phone.readings = [() => pos(accuracy: 6)];
+      await show(tester, const RegisterTreeScreen(), overrides: located());
+
+      await tester.tap(find.text('Neem'));
+      await tester.pump();
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 20));
+
+      // With a clean fix and no photographs, the photographs are the blocker
+      // and the button says which, rather than offering to register.
+      expect(find.text('Take 2 more photos'), findsOneWidget);
+      expect(find.text('Register this tree'), findsNothing);
+      expect(
+        find.textContaining('Take 2 more photos of this tree.'),
+        findsOneWidget,
+      );
+
+      // The evidence caption is replaced while blocked, not shown alongside —
+      // it is what made a location problem read as a photo problem.
+      expect(
+        find.textContaining('come from the camera here and now'),
+        findsNothing,
+      );
+      await finish(tester);
+    });
+  });
 }

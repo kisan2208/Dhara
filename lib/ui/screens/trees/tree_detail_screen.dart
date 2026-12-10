@@ -14,6 +14,7 @@ import '../../../core/utils/haptics.dart';
 import '../../../data/models/tree.dart';
 import '../../../state/trees_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/tree_care_widgets.dart';
 import '../../widgets/tree_map.dart';
 import '../../widgets/tree_tracking_widgets.dart';
@@ -117,7 +118,7 @@ class TreeDetailScreen extends ConsumerWidget {
                           ),
                         ),
                       ],
-                    ).animate().fadeIn(),
+                    ).animate().fadeIn().gated,
 
                     if (tree.rejectReason case final reason?
                         when reason.isNotEmpty) ...[
@@ -299,7 +300,7 @@ class TreeDetailScreen extends ConsumerWidget {
           }
               .animate(delay: (45 * i).ms)
               .fadeIn()
-              .slideY(begin: 0.1, end: 0),
+              .slideY(begin: 0.1, end: 0).gated,
         ),
       ),
     ];
@@ -450,7 +451,7 @@ class _VestingCard extends StatelessWidget {
           ),
         ],
       ),
-    ).animate(delay: 80.ms).fadeIn().slideY(begin: 0.12, end: 0);
+    ).animate(delay: 80.ms).fadeIn().slideY(begin: 0.12, end: 0).gated;
   }
 }
 
@@ -612,7 +613,7 @@ class _FactsCard extends StatelessWidget {
           );
         }).toList(),
       ),
-    ).animate(delay: 140.ms).fadeIn().slideY(begin: 0.12, end: 0);
+    ).animate(delay: 140.ms).fadeIn().slideY(begin: 0.12, end: 0).gated;
   }
 }
 

@@ -14,6 +14,8 @@ import '../../../state/leaderboard_controller.dart';
 import '../../../state/trees_controller.dart';
 import '../../widgets/climate_cards.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
+import '../../widgets/stats.dart';
 import 'dashboard_shell.dart';
 
 /// The landing tab: balance, what needs doing today, impact, and standing.
@@ -151,7 +153,7 @@ class _Header extends StatelessWidget {
           _BalanceCard(profile: profile),
         ],
       ),
-    ).animate().fadeIn(duration: 350.ms);
+    ).animate().fadeIn(duration: 350.ms).gated;
   }
 }
 
@@ -186,7 +188,7 @@ class _StreakChip extends StatelessWidget {
     )
         .animate(delay: 200.ms)
         .scale(duration: 400.ms, curve: Curves.easeOutBack)
-        .fadeIn();
+        .fadeIn().gated;
   }
 }
 
@@ -375,7 +377,7 @@ class _DueSection extends StatelessWidget {
                 child: _DueTreeCard(tree: e.value, onTap: onOpen)
                     .animate(delay: (80 * e.key).ms)
                     .fadeIn()
-                    .slideX(begin: 0.08, end: 0),
+                    .slideX(begin: 0.08, end: 0).gated,
               ),
             ),
       ],
@@ -515,7 +517,7 @@ class _ReturnSection extends StatelessWidget {
           ],
         ),
       ),
-    ).animate(delay: 120.ms).fadeIn().slideY(begin: 0.15, end: 0);
+    ).animate(delay: 120.ms).fadeIn().slideY(begin: 0.15, end: 0).gated;
   }
 }
 
@@ -552,7 +554,7 @@ class _QuickActions extends StatelessWidget {
           ),
         ],
       ),
-    ).animate(delay: 180.ms).fadeIn().slideY(begin: 0.15, end: 0);
+    ).animate(delay: 180.ms).fadeIn().slideY(begin: 0.15, end: 0).gated;
   }
 }
 
@@ -656,24 +658,16 @@ class _ImpactGrid extends StatelessWidget {
         const SectionHeader(title: 'Your impact'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            // Deliberately generous: the tile stacks an icon, a headline number
-            // and a label, which together overflow a squarer box once the
-            // system text scale is turned up.
-            childAspectRatio: 1.1,
-            children: tiles
+          child: StatGrid(
+            tiles: tiles
                 .asMap()
                 .entries
                 .map(
                   (e) => e.value
                       .animate(delay: (70 * e.key).ms)
                       .fadeIn()
-                      .scale(begin: const Offset(0.94, 0.94)),
+                      .scale(begin: const Offset(0.94, 0.94))
+                      .gated,
                 )
                 .toList(),
           ),
@@ -741,7 +735,7 @@ class _FirstStep extends StatelessWidget {
           ],
         ),
       ),
-    ).animate(delay: 220.ms).fadeIn().slideY(begin: 0.15, end: 0);
+    ).animate(delay: 220.ms).fadeIn().slideY(begin: 0.15, end: 0).gated;
   }
 }
 
@@ -810,7 +804,7 @@ class _StandingSection extends ConsumerWidget {
                           )
                               .animate(delay: (70 * e.key).ms)
                               .fadeIn()
-                              .slideX(begin: 0.06, end: 0),
+                              .slideX(begin: 0.06, end: 0).gated,
                         ),
                     if (me != null) ...[
                       const Divider(height: 14, color: AppColors.outline),

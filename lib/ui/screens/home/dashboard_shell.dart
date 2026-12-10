@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../state/air_controller.dart';
 import '../../../state/footprint_controller.dart';
@@ -52,7 +54,11 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
   static const _tabs = <_TabSpec>[
     _TabSpec('Home', Icons.home_rounded, Icons.home_outlined),
     _TabSpec('Trees', Icons.park_rounded, Icons.park_outlined),
-    _TabSpec('Scan', Icons.qr_code_scanner_rounded, Icons.qr_code_scanner_rounded),
+    _TabSpec(
+      'Scan',
+      Icons.qr_code_scanner_rounded,
+      Icons.qr_code_scanner_rounded,
+    ),
     _TabSpec('Rewards', Icons.redeem_rounded, Icons.redeem_outlined),
     _TabSpec('You', Icons.person_rounded, Icons.person_outline_rounded),
   ];
@@ -76,7 +82,10 @@ class _DashboardShellState extends ConsumerState<DashboardShell> {
         body: IndexedStack(
           index: _index,
           children: [
-            HomeScreen(onSeeAllTrees: () => _select(1), onScan: () => _select(2)),
+            HomeScreen(
+              onSeeAllTrees: () => _select(1),
+              onScan: () => _select(2),
+            ),
             const TreesScreen(),
             const ScanScreen(),
             const RewardsScreen(),
@@ -123,7 +132,7 @@ class _BottomBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
         color: AppColors.forestInk,
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(AppRadius.bar),
         boxShadow: [
           BoxShadow(
             color: AppColors.forestDeep.withValues(alpha: 0.32),
@@ -139,45 +148,62 @@ class _BottomBar extends StatelessWidget {
           final selected = i == index;
 
           return Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onSelect(i),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? AppColors.lime.withValues(alpha: 0.18)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // A slight lift plus colour shift reads as "selected"
-                    // without moving neighbouring tabs around.
-                    AnimatedSlide(
-                      offset: Offset(0, selected ? -0.12 : 0),
-                      duration: const Duration(milliseconds: 240),
-                      curve: Curves.easeOutBack,
-                      child: Icon(
-                        selected ? tab.active : tab.inactive,
-                        size: 23,
-                        color: selected ? AppColors.lime : Colors.white54,
-                      ),
+            child: Semantics(
+              label: tab.label,
+              button: true,
+              selected: selected,
+              // Marks the five as one set, so a screen reader announces
+              // "selected" against the current tab instead of offering five
+              // indistinguishable buttons. Before this the bar was built from
+              // bare gesture detectors and carried no label, no role and no
+              // selected state at all — on the app's primary navigation.
+              inMutuallyExclusiveGroup: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelect(i),
+                child: AnimatedContainer(
+                  duration: AppMotion.or(context, AppDuration.card),
+                  curve: AppCurve.enter,
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? AppColors.lime.withValues(alpha: 0.18)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadius.tab),
+                  ),
+                  // The label and the icon are decoration once the Semantics
+                  // above states the name, the role and the selection.
+                  child: ExcludeSemantics(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // A slight lift plus colour shift reads as "selected"
+                        // without moving neighbouring tabs around.
+                        AnimatedSlide(
+                          offset: Offset(0, selected ? -0.12 : 0),
+                          duration: AppMotion.or(context, AppDuration.card),
+                          curve: AppCurve.accent,
+                          child: Icon(
+                            selected ? tab.active : tab.inactive,
+                            size: AppIconSize.tab,
+                            color: selected ? AppColors.lime : Colors.white54,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        AnimatedDefaultTextStyle(
+                          duration: AppMotion.or(context, AppDuration.card),
+                          style: TextStyle(
+                            fontSize: selected ? 11 : 10.5,
+                            fontWeight: selected
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: selected ? AppColors.lime : Colors.white54,
+                          ),
+                          child: Text(tab.label),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 3),
-                    AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 240),
-                      style: TextStyle(
-                        fontSize: selected ? 11 : 10.5,
-                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                        color: selected ? AppColors.lime : Colors.white54,
-                      ),
-                      child: Text(tab.label),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),

@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/haptics.dart';
 import '../../router.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -44,7 +45,7 @@ class WelcomeScreen extends StatelessWidget {
                         curve: Curves.easeOutBack,
                         begin: const Offset(0.75, 0.75),
                       )
-                      .fadeIn(),
+                      .fadeIn().gated,
                   const SizedBox(height: 26),
                   Text(
                     'Grow something that\npays you back',
@@ -53,7 +54,7 @@ class WelcomeScreen extends StatelessWidget {
                       color: Colors.white,
                       height: 1.2,
                     ),
-                  ).animate(delay: 150.ms).fadeIn().slideY(begin: 0.3, end: 0),
+                  ).animate(delay: 150.ms).fadeIn().slideY(begin: 0.3, end: 0).gated,
                   const SizedBox(height: 12),
                   Text(
                     'Earn green credits for caring for trees\nand keeping packaging out of landfill.',
@@ -61,7 +62,7 @@ class WelcomeScreen extends StatelessWidget {
                     style: text.bodyMedium?.copyWith(
                       color: Colors.white.withValues(alpha: 0.82),
                     ),
-                  ).animate(delay: 260.ms).fadeIn(),
+                  ).animate(delay: 260.ms).fadeIn().gated,
                   const Spacer(),
                   ..._points.indexed.map((entry) {
                     final (i, (emoji, title, subtitle)) = entry;
@@ -75,7 +76,7 @@ class WelcomeScreen extends StatelessWidget {
                     )
                         .animate(delay: (360 + i * 110).ms)
                         .fadeIn()
-                        .slideX(begin: 0.15, end: 0);
+                        .slideX(begin: 0.15, end: 0).gated;
                   }),
                   const Spacer(flex: 2),
                   FilledButton(
@@ -88,7 +89,7 @@ class WelcomeScreen extends StatelessWidget {
                       foregroundColor: AppColors.forestInk,
                     ),
                     child: const Text('Create my account'),
-                  ).animate(delay: 700.ms).fadeIn().slideY(begin: 0.4, end: 0),
+                  ).animate(delay: 700.ms).fadeIn().slideY(begin: 0.4, end: 0).gated,
                   const SizedBox(height: 10),
                   TextButton(
                     onPressed: () {
@@ -101,7 +102,7 @@ class WelcomeScreen extends StatelessWidget {
                         color: Colors.white.withValues(alpha: 0.9),
                       ),
                     ),
-                  ).animate(delay: 800.ms).fadeIn(),
+                  ).animate(delay: 800.ms).fadeIn().gated,
                 ],
               ),
             ),

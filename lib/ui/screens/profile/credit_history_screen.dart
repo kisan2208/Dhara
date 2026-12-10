@@ -9,6 +9,7 @@ import '../../../core/utils/haptics.dart';
 import '../../../data/models/reward.dart';
 import '../../../state/rewards_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 
 /// Every credit movement, newest first.
 ///
@@ -34,6 +35,7 @@ class CreditHistoryScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Credit history'),
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () {
             Haptics.tap();
@@ -127,7 +129,7 @@ class _Body extends StatelessWidget {
             ? widget.animate(delay: (35 * i).ms).fadeIn().slideY(
                   begin: 0.08,
                   end: 0,
-                )
+                ).gated
             : widget;
       },
     );
@@ -194,7 +196,7 @@ class _Summary extends StatelessWidget {
           ),
         ],
       ),
-    ).animate().fadeIn().slideY(begin: 0.1, end: 0);
+    ).animate().fadeIn().slideY(begin: 0.1, end: 0).gated;
   }
 }
 

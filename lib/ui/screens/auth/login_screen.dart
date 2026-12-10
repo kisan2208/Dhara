@@ -10,6 +10,7 @@ import '../../../core/utils/validators.dart';
 import '../../../state/auth_controller.dart';
 import '../../router.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 
 /// Returning users sign in with email and password.
 ///
@@ -95,6 +96,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () {
             Haptics.tap();
@@ -115,18 +117,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const BrandLogo(size: 64)
                   .animate()
                   .scale(duration: 450.ms, curve: Curves.easeOutBack)
-                  .fadeIn(),
+                  .fadeIn().gated,
               const SizedBox(height: 24),
 
               Text('Welcome back', style: text.headlineMedium)
                   .animate(delay: 80.ms)
                   .fadeIn()
-                  .slideY(begin: 0.25, end: 0),
+                  .slideY(begin: 0.25, end: 0).gated,
               const SizedBox(height: 8),
               Text(
                 'Sign in to pick up where you left off.',
                 style: text.bodyMedium?.copyWith(color: AppColors.inkSoft),
-              ).animate(delay: 150.ms).fadeIn(),
+              ).animate(delay: 150.ms).fadeIn().gated,
               const SizedBox(height: 30),
 
               TextFormField(
@@ -142,7 +144,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   prefixIcon: Icon(Icons.alternate_email_rounded),
                 ),
                 validator: Validate.email,
-              ).animate(delay: 220.ms).fadeIn().slideY(begin: 0.2, end: 0),
+              ).animate(delay: 220.ms).fadeIn().slideY(begin: 0.2, end: 0).gated,
               const SizedBox(height: 16),
 
               TextFormField(
@@ -155,6 +157,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   labelText: 'Password',
                   prefixIcon: const Icon(Icons.lock_outline_rounded),
                   suffixIcon: IconButton(
+                    tooltip: _obscure ? 'Show password' : 'Hide password',
                     icon: Icon(
                       _obscure
                           ? Icons.visibility_outlined
@@ -167,7 +170,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
                 validator: Validate.loginPassword,
-              ).animate(delay: 300.ms).fadeIn().slideY(begin: 0.2, end: 0),
+              ).animate(delay: 300.ms).fadeIn().slideY(begin: 0.2, end: 0).gated,
               const SizedBox(height: 6),
 
               Align(
@@ -176,7 +179,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   onPressed: _busy ? null : _forgotPassword,
                   child: const Text('Forgot password?'),
                 ),
-              ).animate(delay: 350.ms).fadeIn(),
+              ).animate(delay: 350.ms).fadeIn().gated,
               const SizedBox(height: 18),
 
               FilledButton(
@@ -191,7 +194,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       )
                     : const Text('Sign in'),
-              ).animate(delay: 400.ms).fadeIn().slideY(begin: 0.3, end: 0),
+              ).animate(delay: 400.ms).fadeIn().slideY(begin: 0.3, end: 0).gated,
               const SizedBox(height: 14),
 
               Center(
@@ -204,7 +207,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         },
                   child: const Text('New here? Create an account'),
                 ),
-              ).animate(delay: 470.ms).fadeIn(),
+              ).animate(delay: 470.ms).fadeIn().gated,
             ],
           ),
         ),

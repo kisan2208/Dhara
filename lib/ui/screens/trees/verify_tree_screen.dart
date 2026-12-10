@@ -13,6 +13,7 @@ import '../../../state/trees_controller.dart';
 import '../../widgets/camera_capture.dart';
 import '../../widgets/celebrate.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/tree_tracking_widgets.dart';
 
 /// The monthly check-in: prove you are standing at the tree, then photograph it.
@@ -201,6 +202,7 @@ class _VerifyTreeScreenState extends ConsumerState<VerifyTreeScreen> {
       appBar: AppBar(
         title: const Text('Monthly check-in'),
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: _submitting
               ? null
@@ -220,7 +222,7 @@ class _VerifyTreeScreenState extends ConsumerState<VerifyTreeScreen> {
                     fontWeight: FontWeight.w800,
                     color: AppColors.forest,
                   ),
-            ).animate().fadeIn().slideY(begin: 0.2, end: 0),
+            ).animate().fadeIn().slideY(begin: 0.2, end: 0).gated,
             const SizedBox(height: 6),
             Text(
               'Walk within ${Tunables.verifyRadiusM.round()} m of the tree, '
@@ -231,7 +233,7 @@ class _VerifyTreeScreenState extends ConsumerState<VerifyTreeScreen> {
                 fontWeight: FontWeight.w500,
                 color: AppColors.inkSoft,
               ),
-            ).animate(delay: 80.ms).fadeIn(),
+            ).animate(delay: 80.ms).fadeIn().gated,
             const SizedBox(height: 22),
 
             ProximityCard(

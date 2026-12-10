@@ -9,6 +9,7 @@ import '../../../core/utils/haptics.dart';
 import '../../../data/models/item.dart';
 import '../../../state/items_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 
 /// The full audit trail for one tracked item.
 ///
@@ -178,7 +179,7 @@ class _ItemCard extends StatelessWidget {
           ),
         ],
       ),
-    ).animate().fadeIn().slideY(begin: 0.12, end: 0);
+    ).animate().fadeIn().slideY(begin: 0.12, end: 0).gated;
   }
 }
 
@@ -294,7 +295,7 @@ class _JourneyBar extends StatelessWidget {
           _Leg(label: 'Back for recycling', stages: _inbound, current: state),
         ],
       ),
-    ).animate(delay: 90.ms).fadeIn().slideY(begin: 0.12, end: 0);
+    ).animate(delay: 90.ms).fadeIn().slideY(begin: 0.12, end: 0).gated;
   }
 }
 
@@ -427,7 +428,7 @@ class _StatusNote extends StatelessWidget {
           ),
         ],
       ),
-    ).animate(delay: 150.ms).fadeIn();
+    ).animate(delay: 150.ms).fadeIn().gated;
   }
 }
 
@@ -523,7 +524,7 @@ class _Timeline extends StatelessWidget {
               ),
             ),
           ],
-        ).animate(delay: (50 * e.key).ms).fadeIn().slideX(begin: 0.05, end: 0);
+        ).animate(delay: (50 * e.key).ms).fadeIn().slideX(begin: 0.05, end: 0).gated;
       }).toList(),
     );
   }

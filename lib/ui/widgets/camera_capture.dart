@@ -301,6 +301,7 @@ class _TopBar extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
+            tooltip: 'Cancel',
             icon: const Icon(Icons.close_rounded, color: Colors.white),
             onPressed: () {
               Haptics.tap();
@@ -321,6 +322,7 @@ class _TopBar extends StatelessWidget {
             ),
           ),
           IconButton(
+            tooltip: flashOn ? 'Turn flash off' : 'Turn flash on',
             icon: Icon(
               flashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
               color: flashOn ? AppColors.lime : Colors.white,

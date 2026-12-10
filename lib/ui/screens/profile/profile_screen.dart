@@ -15,6 +15,7 @@ import '../../../state/leaderboard_controller.dart';
 import '../../../state/notifications_controller.dart';
 import '../../../state/rewards_controller.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 import '../footprint/footprint_screen.dart';
 import '../leaderboard/badges_screen.dart';
 import '../leaderboard/leaderboard_screen.dart';
@@ -118,7 +119,7 @@ class _Header extends ConsumerWidget {
           ],
         ],
       ),
-    ).animate().fadeIn(duration: 320.ms);
+    ).animate().fadeIn(duration: 320.ms).gated;
   }
 }
 
@@ -175,7 +176,7 @@ class _Avatar extends ConsumerWidget {
           duration: 480.ms,
           curve: Curves.easeOutBack,
           begin: const Offset(0.85, 0.85),
-        );
+        ).gated;
   }
 }
 
@@ -305,7 +306,7 @@ class _CreditsCard extends StatelessWidget {
           ],
         ),
       ),
-    ).animate(delay: 90.ms).fadeIn().slideY(begin: 0.12, end: 0);
+    ).animate(delay: 90.ms).fadeIn().slideY(begin: 0.12, end: 0).gated;
   }
 }
 
@@ -431,7 +432,7 @@ class _BadgeStrip extends ConsumerWidget {
           ),
         ),
       ],
-    ).animate(delay: 140.ms).fadeIn();
+    ).animate(delay: 140.ms).fadeIn().gated;
   }
 }
 
@@ -516,7 +517,7 @@ class _ImpactCard extends StatelessWidget {
           ),
         ),
       ],
-    ).animate(delay: 180.ms).fadeIn();
+    ).animate(delay: 180.ms).fadeIn().gated;
   }
 }
 
@@ -633,7 +634,7 @@ class _ReferralCard extends StatelessWidget {
           ],
         ),
       ),
-    ).animate(delay: 220.ms).fadeIn().slideY(begin: 0.1, end: 0);
+    ).animate(delay: 220.ms).fadeIn().slideY(begin: 0.1, end: 0).gated;
   }
 }
 
@@ -719,7 +720,7 @@ class _Links extends ConsumerWidget {
           ),
         ),
       ],
-    ).animate(delay: 260.ms).fadeIn();
+    ).animate(delay: 260.ms).fadeIn().gated;
   }
 }
 

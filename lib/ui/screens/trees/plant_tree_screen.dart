@@ -16,6 +16,7 @@ import '../../widgets/camera_capture.dart';
 import '../../widgets/celebrate.dart';
 import '../../widgets/common.dart';
 import '../../widgets/gps_stamp.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/tree_map.dart';
 import '../../widgets/tree_tracking_widgets.dart';
 
@@ -30,9 +31,9 @@ class PlantTreeScreen extends ConsumerStatefulWidget {
 
   static Future<void> push(BuildContext context) {
     Haptics.press();
-    return Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const PlantTreeScreen()),
-    );
+    return Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => const PlantTreeScreen()));
   }
 
   @override
@@ -82,13 +83,13 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
   void _startWatching() {
     _watch?.cancel();
     _watch = ref.read(locationServiceProvider).watch().listen(
-          (fix) {
-            if (mounted) setState(() => _live = fix);
-          },
-          // Failures are already surfaced by _acquireFix, which the user has a
-          // retry button for. Reporting the same problem twice is noise.
-          onError: (Object e) => debugPrint('position stream: $e'),
-        );
+      (fix) {
+        if (mounted) setState(() => _live = fix);
+      },
+      // Failures are already surfaced by _acquireFix, which the user has a
+      // retry button for. Reporting the same problem twice is noise.
+      onError: (Object e) => debugPrint('position stream: $e'),
+    );
   }
 
   /// The stream drains the battery for nothing once the map is off screen, so it
@@ -145,14 +146,36 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
     final service = ref.read(locationServiceProvider);
     return all
         .where(
-          (t) =>
-              service.distanceBetween(fix.lat, fix.lng, t.lat, t.lng) <= 250,
+          (t) => service.distanceBetween(fix.lat, fix.lng, t.lat, t.lng) <= 250,
         )
         .toList();
   }
 
   bool get _fixIsGoodEnough =>
       _fix != null && _fix!.accuracyM <= Tunables.maxGpsAccuracyM;
+
+  /// Why the button cannot be pressed, or null when it can.
+  ///
+  /// Same reasoning as the register screen: a disabled control has to say what
+  /// it is waiting for, right next to itself. The location card says it too,
+  /// but a member who has scrolled to the button should not have to scroll
+  /// back to find out why it is dead.
+  String? get _blocker {
+    if (_submitting) return null;
+    if (_locationError case final message?) return message;
+    if (_fix == null) {
+      return _locating
+          ? 'Finding where you are. This needs a sharp reading, so it can take '
+                'a few seconds outdoors.'
+          : 'No location yet. Tap Try again on the location card above.';
+    }
+    if (!_fixIsGoodEnough) {
+      return 'The location is only accurate to ±${_fix!.accuracyM.round()} m, and '
+          'it has to be within ±${Tunables.maxGpsAccuracyM.round()} m. Step into '
+          'the open and give it a moment.';
+    }
+    return null;
+  }
 
   Future<void> _acquireFix() async {
     if (_locating) return;
@@ -164,7 +187,9 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
     });
 
     try {
-      final fix = await ref.read(locationServiceProvider).bestFix(
+      final fix = await ref
+          .read(locationServiceProvider)
+          .bestFix(
             targetAccuracyM: 15,
             resolveAddress: true,
             onProgress: (accuracyM, _) {
@@ -207,7 +232,8 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
     final path = await CameraCaptureScreen.push(
       context,
       title: 'Photograph the sapling',
-      hint: 'Get the whole plant in frame, with the ground visible. '
+      hint:
+          'Get the whole plant in frame, with the ground visible. '
           'Photos are compared against past submissions.',
     );
     if (path == null || !mounted) return;
@@ -215,7 +241,9 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
     setState(() => _submitting = true);
 
     try {
-      final result = await ref.read(treesControllerProvider.notifier).plant(
+      final result = await ref
+          .read(treesControllerProvider.notifier)
+          .plant(
             photoPath: path,
             fix: fix,
             speciesCode: species.code,
@@ -240,10 +268,10 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
         balance: result.balance,
         message: result.needsReview
             ? 'Someone will look at this shortly. You will get your credits '
-                'once it is approved.'
+                  'once it is approved.'
             : 'Come back next month and check in on it to keep earning. '
-                'Credits vest over ${Tunables.vestingMonths} months as it '
-                'survives. Planting more? Just walk to the next spot.',
+                  'Credits vest over ${Tunables.vestingMonths} months as it '
+                  'survives. Planting more? Just walk to the next spot.',
         actionLabel: 'Plant another',
       );
 
@@ -280,6 +308,7 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
       appBar: AppBar(
         title: Text(_planted == 0 ? 'Plant a tree' : 'Plant another'),
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: _submitting
               ? null
@@ -304,14 +333,10 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            if (_planted > 0) _SessionStrip(
-              planted: _planted,
-              credits: _sessionCredits,
-            ),
+            if (_planted > 0)
+              _SessionStrip(planted: _planted, credits: _sessionCredits),
             _StepBar(step: _step),
-            Expanded(
-              child: _step == 0 ? _detailsStep() : _locationStep(),
-            ),
+            Expanded(child: _step == 0 ? _detailsStep() : _locationStep()),
           ],
         ),
       ),
@@ -327,10 +352,10 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
         Text(
           'What are you planting?',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: AppColors.forest,
-              ),
-        ).animate().fadeIn().slideY(begin: 0.2, end: 0),
+            fontWeight: FontWeight.w800,
+            color: AppColors.forest,
+          ),
+        ).animate().fadeIn().slideY(begin: 0.2, end: 0).gated,
         const SizedBox(height: 6),
         const Text(
           'Different species absorb different amounts of CO\u2082, so they '
@@ -341,23 +366,23 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
             fontWeight: FontWeight.w500,
             color: AppColors.inkSoft,
           ),
-        ).animate(delay: 80.ms).fadeIn(),
+        ).animate(delay: 80.ms).fadeIn().gated,
         const SizedBox(height: 20),
 
         switch (species) {
           AsyncError(:final error) => ErrorRetry(
-              message: friendlyMessage(error),
-              onRetry: () => ref.invalidate(speciesProvider),
-            ),
+            message: friendlyMessage(error),
+            onRetry: () => ref.invalidate(speciesProvider),
+          ),
           AsyncLoading() => const LoadingList(count: 3, height: 68),
           AsyncValue(:final value) => _SpeciesPicker(
-              species: value ?? const [],
-              selected: _species,
-              onSelect: (s) {
-                Haptics.select();
-                setState(() => _species = s);
-              },
-            ),
+            species: value ?? const [],
+            selected: _species,
+            onSelect: (s) {
+              Haptics.select();
+              setState(() => _species = s);
+            },
+          ),
         },
 
         const SizedBox(height: 22),
@@ -421,10 +446,10 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
         Text(
           'Stand next to the tree',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: AppColors.forest,
-              ),
-        ).animate().fadeIn().slideY(begin: 0.2, end: 0),
+            fontWeight: FontWeight.w800,
+            color: AppColors.forest,
+          ),
+        ).animate().fadeIn().slideY(begin: 0.2, end: 0).gated,
         const SizedBox(height: 6),
         const Text(
           'We record the exact spot so you can prove you were there at every '
@@ -435,7 +460,7 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
             fontWeight: FontWeight.w500,
             color: AppColors.inkSoft,
           ),
-        ).animate(delay: 80.ms).fadeIn(),
+        ).animate(delay: 80.ms).fadeIn().gated,
         const SizedBox(height: 24),
 
         TreeMap(
@@ -454,7 +479,7 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
             nearby.length == 1
                 ? 'The red ring is your other tree. Stay outside it.'
                 : 'Red rings are your ${nearby.length} nearby trees. Stay '
-                    'outside them.',
+                      'outside them.',
             style: const TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
@@ -489,7 +514,9 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
         const SizedBox(height: 26),
 
         FilledButton.icon(
-          onPressed: _fixIsGoodEnough && !_submitting ? _captureAndSubmit : null,
+          onPressed: _fixIsGoodEnough && !_submitting
+              ? _captureAndSubmit
+              : null,
           icon: _submitting
               ? const SizedBox(
                   width: 18,
@@ -500,9 +527,28 @@ class _PlantTreeScreenState extends ConsumerState<PlantTreeScreen> {
                   ),
                 )
               : const Icon(Icons.camera_alt_rounded, size: 19),
-          label: Text(_submitting ? 'Registering\u2026' : 'Take the photo'),
+          label: Text(
+            _submitting
+                ? 'Registering\u2026'
+                : _fixIsGoodEnough
+                ? 'Take the photo'
+                : 'Waiting for a location fix',
+          ),
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
         ),
+        if (_blocker case final reason?) ...[
+          const SizedBox(height: 10),
+          Text(
+            reason,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 11,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+              color: AppColors.inkSoft,
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         Center(
           child: TextButton(
@@ -581,7 +627,7 @@ class _SessionStrip extends StatelessWidget {
             ),
         ],
       ),
-    ).animate().fadeIn().slideY(begin: -0.3, end: 0);
+    ).animate().fadeIn().slideY(begin: -0.3, end: 0).gated;
   }
 }
 
@@ -630,7 +676,7 @@ class _TooCloseWarning extends StatelessWidget {
           ),
         ],
       ),
-    ).animate().fadeIn().shake(hz: 3, offset: const Offset(2, 0));
+    ).animate().fadeIn().shake(hz: 3, offset: const Offset(2, 0)).gated;
   }
 }
 
@@ -765,7 +811,7 @@ class _SpeciesPicker extends StatelessWidget {
               ],
             ),
           ),
-        ).animate(delay: (50 * e.key).ms).fadeIn().slideY(begin: 0.12, end: 0);
+        ).animate(delay: (50 * e.key).ms).fadeIn().slideY(begin: 0.12, end: 0).gated;
       }).toList(),
     );
   }

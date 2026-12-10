@@ -10,6 +10,7 @@ import '../../../core/utils/validators.dart';
 import '../../../state/auth_controller.dart';
 import '../../router.dart';
 import '../../widgets/common.dart';
+import '../../widgets/motion.dart';
 
 /// Step one of three: name, email, password. Appwrite emails a code next.
 class SignupScreen extends ConsumerStatefulWidget {
@@ -71,6 +72,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () {
             Haptics.tap();
@@ -91,12 +93,12 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
               Text('Create your account', style: text.headlineMedium)
                   .animate()
                   .fadeIn()
-                  .slideY(begin: 0.25, end: 0),
+                  .slideY(begin: 0.25, end: 0).gated,
               const SizedBox(height: 8),
               Text(
                 'We will email you a 6-digit code to confirm it is you.',
                 style: text.bodyMedium?.copyWith(color: AppColors.inkSoft),
-              ).animate(delay: 90.ms).fadeIn(),
+              ).animate(delay: 90.ms).fadeIn().gated,
               const SizedBox(height: 30),
 
               TextFormField(
@@ -109,7 +111,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   prefixIcon: Icon(Icons.person_outline_rounded),
                 ),
                 validator: Validate.name,
-              ).animate(delay: 160.ms).fadeIn().slideY(begin: 0.2, end: 0),
+              ).animate(delay: 160.ms).fadeIn().slideY(begin: 0.2, end: 0).gated,
               const SizedBox(height: 16),
 
               TextFormField(
@@ -123,7 +125,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   prefixIcon: Icon(Icons.alternate_email_rounded),
                 ),
                 validator: Validate.email,
-              ).animate(delay: 240.ms).fadeIn().slideY(begin: 0.2, end: 0),
+              ).animate(delay: 240.ms).fadeIn().slideY(begin: 0.2, end: 0).gated,
               const SizedBox(height: 16),
 
               TextFormField(
@@ -137,6 +139,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   helperText: 'At least 8 characters',
                   prefixIcon: const Icon(Icons.lock_outline_rounded),
                   suffixIcon: IconButton(
+                    tooltip: _obscure ? 'Show password' : 'Hide password',
                     icon: Icon(
                       _obscure
                           ? Icons.visibility_outlined
@@ -149,7 +152,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   ),
                 ),
                 validator: Validate.password,
-              ).animate(delay: 320.ms).fadeIn().slideY(begin: 0.2, end: 0),
+              ).animate(delay: 320.ms).fadeIn().slideY(begin: 0.2, end: 0).gated,
               const SizedBox(height: 30),
 
               FilledButton(
@@ -164,7 +167,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                         ),
                       )
                     : const Text('Send me the code'),
-              ).animate(delay: 400.ms).fadeIn().slideY(begin: 0.3, end: 0),
+              ).animate(delay: 400.ms).fadeIn().slideY(begin: 0.3, end: 0).gated,
               const SizedBox(height: 14),
 
               Center(
@@ -177,7 +180,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                         },
                   child: const Text('I already have an account'),
                 ),
-              ).animate(delay: 470.ms).fadeIn(),
+              ).animate(delay: 470.ms).fadeIn().gated,
             ],
           ),
         ),
