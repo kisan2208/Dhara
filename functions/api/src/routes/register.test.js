@@ -64,7 +64,19 @@ const CONFIG = {
  * against a neighbour's baseline, and "do these angles show one tree" against
  * its own — and one canned answer for both cannot test either properly.
  */
+/** The member whose request is being handled, so their uploads are theirs. */
+let uploader = 'u1';
+
 const storage = {
+  // What Storage reports for a file the app uploaded: read access for its
+  // owner and nobody else.
+  getFile: async (_bucket, fileId) => {
+    await Promise.resolve();
+    if (String(fileId).startsWith('missing')) {
+      throw Object.assign(new Error('not found'), { code: 404 });
+    }
+    return { $id: fileId, $permissions: [`read("user:${uploader}")`] };
+  },
   getFileDownload: async (_bucket, fileId) => {
     await Promise.resolve();
     return Buffer.concat([Buffer.from(JPEG), Buffer.from(`#${fileId}#`, 'ascii')]);
@@ -162,7 +174,7 @@ afterEach(() => {
 const SPOT = { lat: 12.9716, lng: 77.5946 };
 
 const ctxFor = (db, { user = USER, body = {}, config = CONFIG } = {}) => ({
-  databases: db, storage, user, body, config, log: () => {},
+  databases: (uploader = user.$id, db), storage, user, body, config, log: () => {},
 });
 
 const registerBody = (over = {}) => ({

@@ -1,6 +1,6 @@
 import { ID, Query, Permission, Role } from 'node-appwrite';
 import { COL, DB, Rejected, nowIso, num, str } from '../lib/context.js';
-import { award, flag, notify, recomputeBalance } from '../lib/ledger.js';
+import { award, flag, notify, recomputeBalance, refund } from '../lib/ledger.js';
 
 /**
  * Redemption is where fraud actually pays off, so it carries the heaviest
@@ -166,6 +166,31 @@ export async function redeem({ databases, user, body, config }) {
     [Permission.read(Role.user(user.$id))],
   );
 
+  // Concurrent requests for *different* rewards each read the same balance and
+  // the same spend-so-far before either wrote anything, so both could pass the
+  // checks above. The ledger rows are now in, so look again and undo whichever
+  // request tipped the account over. Refunding is the safe direction: the
+  // member never loses credits, and a retry then sees the true figures.
+  const overspent = await overspendReason(databases, user.$id, record.$id, dailyCap);
+  if (overspent) {
+    await refund(databases, {
+      userId: user.$id,
+      amount: cost,
+      refId: record.$id,
+      idempotencyKey: `redeem_overdraft:${idempotencyKey}`,
+      note: `Refund: ${reward.title} (${overspent.code})`,
+    });
+    try {
+      await databases.updateDocument(DB, COL.redemptions, record.$id, {
+        status: 'cancelled',
+        failureReason: overspent.message.slice(0, 256),
+      });
+    } catch (e) {
+      console.error('could not cancel overspent redemption', record.$id, e.message);
+    }
+    throw new Rejected(overspent.code, overspent.message, overspent.details);
+  }
+
   // Best-effort stock decrement. Slight overselling is preferable to blocking
   // a redemption whose credits are already deducted.
   try {
@@ -192,6 +217,51 @@ export async function redeem({ databases, user, body, config }) {
     creditsSpent: cost,
     balance: spend.balance,
   };
+}
+
+/**
+ * Whether the redemption just recorded pushed the account past its balance or
+ * its daily cap, judged from what is in the database now.
+ *
+ * Redemptions are ordered by request time (then id), so when two race, the same
+ * one is judged to be over the cap by every execution that looks.
+ */
+async function overspendReason(databases, userId, recordId, dailyCap) {
+  const now = await recomputeBalance(databases, userId);
+  if (now.available < 0) {
+    return { code: 'insufficient_credits', message: 'Not enough credits.', details: null };
+  }
+
+  try {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const recent = await databases.listDocuments(DB, COL.redemptions, [
+      Query.equal('userId', userId),
+      Query.greaterThan('requestedAt', since),
+      Query.orderAsc('requestedAt'),
+      Query.limit(100),
+    ]);
+    const counted = recent.documents
+      .filter((r) => r.status !== 'cancelled' && r.status !== 'failed')
+      .sort((a, b) => String(a.requestedAt).localeCompare(String(b.requestedAt)) || String(a.$id).localeCompare(String(b.$id)));
+
+    let running = 0;
+    for (const r of counted) {
+      running += num(r.creditsSpent, 0);
+      if (r.$id === recordId) {
+        if (running > dailyCap) {
+          return {
+            code: 'daily_cap_reached',
+            message: `Daily redemption limit is ${dailyCap} credits.`,
+            details: { dailyCap },
+          };
+        }
+        break;
+      }
+    }
+  } catch (e) {
+    console.error('post-redemption cap check failed', e.message);
+  }
+  return null;
 }
 
 function maskTail(value) {

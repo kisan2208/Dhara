@@ -69,8 +69,20 @@ const CONFIG = {
   'xp.level_curve': [0, 100, 250, 500],
 };
 
+/** The member whose request is being handled, so their uploads are theirs. */
+let uploader = 'u1';
+
 /** Storage that has every file except those named `missing*`. */
 const storage = {
+  // What Storage reports for a file the app uploaded: read access for its
+  // owner and nobody else.
+  getFile: async (_bucket, fileId) => {
+    await Promise.resolve();
+    if (String(fileId).startsWith('missing')) {
+      throw Object.assign(new Error('not found'), { code: 404 });
+    }
+    return { $id: fileId, $permissions: [`read("user:${uploader}")`] };
+  },
   getFileDownload: async (_bucket, fileId) => {
     await Promise.resolve();
     if (String(fileId).startsWith('missing')) {
@@ -164,7 +176,7 @@ function at(isoString) {
 const AT_TREE = { lat: 12.9716, lng: 77.5946 };
 
 const ctxFor = (db, { user = USER, body = {}, config = CONFIG } = {}) => ({
-  databases: db,
+  databases: (uploader = user.$id, db),
   storage,
   user,
   body,

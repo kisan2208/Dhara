@@ -69,8 +69,43 @@ export const isTaskPath = (path) => String(path).startsWith('/tasks/');
  * through the ordinary admin gate and is audited.
  */
 export function authorizeTask(req) {
-  if (req.headers?.['x-appwrite-trigger'] === 'schedule') return true;
-  return secretMatches(req.headers?.['x-dhara-task-key'], process.env.TASK_SECRET);
+  const headers = req.headers ?? {};
+  if (headers['x-appwrite-trigger'] === 'schedule' && scheduleTriggerAccepted(headers)) {
+    return true;
+  }
+  const secret = process.env.TASK_SECRET;
+  // A short secret is guessable, so it is treated as no secret at all.
+  if (typeof secret !== 'string' || secret.length < MIN_TASK_SECRET) return false;
+  return secretMatches(headers['x-dhara-task-key'], secret);
+}
+
+const MIN_TASK_SECRET = 16;
+
+/**
+ * Whether the schedule header alone is enough.
+ *
+ * The header is the platform's claim that its own scheduler made the call, and
+ * the code above relies on Appwrite refusing a caller-supplied `x-appwrite-*`
+ * header. That property is the platform's, not something this repository can
+ * prove, so the trust is narrowed in three ways:
+ *
+ *   - A scheduled run has no signed-in user. A request that also carries a
+ *     session or a member's token is an ordinary call dressed up, and is refused.
+ *   - It can be switched off outright with `TASK_ALLOW_SCHEDULE_TRIGGER=false`,
+ *     leaving only the shared secret, for a deployment that runs the sweep from
+ *     an external scheduler.
+ *   - The secret path above fails closed unless the secret is long enough.
+ */
+function scheduleTriggerAccepted(headers) {
+  if (String(process.env.TASK_ALLOW_SCHEDULE_TRIGGER ?? 'true').toLowerCase() === 'false') {
+    return false;
+  }
+  return !(
+    headers['x-appwrite-user-id'] ||
+    headers['x-appwrite-user-jwt'] ||
+    headers['x-dhara-jwt'] ||
+    headers['X-Dhara-JWT']
+  );
 }
 
 /**

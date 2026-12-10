@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { ID, Query, Permission, Role } from 'node-appwrite';
 import { COL, DB, Rejected, nowIso, str } from '../lib/context.js';
 import { award } from '../lib/ledger.js';
@@ -7,7 +8,7 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function referralCode() {
   let out = '';
   for (let i = 0; i < 7; i++) {
-    out += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+    out += ALPHABET[randomInt(ALPHABET.length)];
   }
   return out;
 }

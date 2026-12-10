@@ -399,7 +399,10 @@ test('every field written anywhere in the tree lifecycle is declared in the sche
     { onCreate: note, onUpdate: note },
   );
 
-  const storage = { getFileDownload: async () => JPEG };
+  const storage = {
+  getFile: async (_bucket, fileId) => ({ $id: fileId, $permissions: ['read("user:u1")'] }),
+  getFileDownload: async () => JPEG,
+};
   const user = { $id: 'u1', email: 'a@b.c', labels: [] };
   const config = { 'vision.retry_delay_ms': 1 };
   const ctx = (body) => ({ databases: db, storage, user, body, config, log: () => {} });
@@ -511,7 +514,10 @@ test('a string the code writes cannot exceed the size the schema declares', asyn
     };
   };
 
-  const storage = { getFileDownload: async () => JPEG };
+  const storage = {
+  getFile: async (_bucket, fileId) => ({ $id: fileId, $permissions: ['read("user:u1")'] }),
+  getFileDownload: async () => JPEG,
+};
   const user = { $id: 'u1', email: 'a@b.c', labels: [] };
   const config = { 'vision.retry_delay_ms': 1 };
   const ctx = (body) => ({ databases: db, storage, user, body, config, log: () => {} });

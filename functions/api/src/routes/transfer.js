@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { ID, Query, Permission, Role } from 'node-appwrite';
 import {
   COL,
@@ -61,7 +62,7 @@ const TOKEN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function newToken() {
   let out = '';
   for (let i = 0; i < 24; i++) {
-    out += TOKEN_ALPHABET[Math.floor(Math.random() * TOKEN_ALPHABET.length)];
+    out += TOKEN_ALPHABET[randomInt(TOKEN_ALPHABET.length)];
   }
   return out;
 }

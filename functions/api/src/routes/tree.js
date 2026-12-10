@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { ID, Query, Permission, Role } from 'node-appwrite';
 import {
   BUCKET,
@@ -30,6 +31,13 @@ import {
 } from '../lib/maturity.js';
 import { checkForDuplicate } from '../lib/duplicates.js';
 import { recordInspection } from '../lib/inspections.js';
+import {
+  assertOwnedPhoto,
+  enforceSubmissionRate,
+  fileAlreadyUsed,
+  requirePhash,
+  treeIdForPhoto,
+} from '../lib/uploads.js';
 import { computeStreak } from '../lib/streak.js';
 import {
   listMissedPeriods,
@@ -50,7 +58,7 @@ const MARKER_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function markerCode() {
   let out = 'DT-';
   for (let i = 0; i < 8; i++) {
-    out += MARKER_ALPHABET[Math.floor(Math.random() * MARKER_ALPHABET.length)];
+    out += MARKER_ALPHABET[randomInt(MARKER_ALPHABET.length)];
   }
   return out;
 }
@@ -166,9 +174,29 @@ async function screenPhoto({
   // 'plant' | 'register' | 'verify'. Decides which questions the model is
   // asked; a registration is never asked about freshly dug soil.
   intent = null,
+  // Set by a caller that has already checked ownership of every file it is
+  // about to screen, so the lookup is not repeated per photo.
+  ownershipChecked = false,
   log = () => {},
 }) {
   const reasons = [];
+
+  // The hash and the file id both arrive in the request body, so neither is
+  // believed until it has been checked against what the server can see.
+  requirePhash(phash);
+  if (!ownershipChecked) {
+    await assertOwnedPhoto(storage, {
+      bucketId: BUCKET.treePhotos,
+      fileId: photoFileId,
+      userId: user.$id,
+    });
+  }
+  if (await fileAlreadyUsed(databases, { userId: user.$id, fileId: photoFileId, refType, refId })) {
+    throw new Rejected(
+      'photo_already_used',
+      'That photo has already been used. Take a fresh one of the tree as it looks today.',
+    );
+  }
   const minConfidence = num(config['tree.plant_confidence_min'], 0.55);
   const phashThreshold = num(config['fraud.phash_hamming_threshold'], 8);
 
@@ -296,6 +324,27 @@ async function screenPhoto({
   };
 }
 
+/**
+ * Creates the tree under an id derived from its photograph.
+ *
+ * One upload can therefore register one tree: sending the same request again,
+ * or reusing the photo for a second spot, hits the database's duplicate-id
+ * refusal instead of paying a second planting credit.
+ */
+async function createTreeOnce(databases, id, data, permissions) {
+  try {
+    return await databases.createDocument(DB, COL.trees, id, data, permissions);
+  } catch (e) {
+    if (e?.code === 409) {
+      throw new Rejected(
+        'photo_already_used',
+        'That photo has already registered a tree. Check My Trees, or take a new photo for another tree.',
+      );
+    }
+    throw e;
+  }
+}
+
 export async function plant({ databases, storage, user, body, config, log }) {
   const lat = num(body.lat, NaN);
   const lng = num(body.lng, NaN);
@@ -314,6 +363,7 @@ export async function plant({ databases, storage, user, body, config, log }) {
   if (profile.isBanned) {
     throw new Rejected('account_suspended', 'This account is suspended.');
   }
+  await enforceSubmissionRate(databases, { userId: user.$id, config });
 
   // Every upload gets a distinct fileId, which keeps all earlier plant photos
   // inside the duplicate comparison while still letting a retry of this exact
@@ -387,10 +437,9 @@ export async function plant({ databases, storage, user, body, config, log }) {
     screen.reasons.length > 0 ||
     (profile.trustScore ?? 100) < num(config['fraud.trust_score_block_below'], 40);
 
-  const tree = await databases.createDocument(
-    DB,
-    COL.trees,
-    ID.unique(),
+  const tree = await createTreeOnce(
+    databases,
+    treeIdForPhoto(photoFileId),
     {
       ownerId: user.$id,
       speciesCode,
@@ -523,6 +572,16 @@ export async function register({ databases, storage, user, body, config, log }) 
     ? body.phashes.map((h) => str(h, 32))
     : [str(body.phash, 32)];
 
+  // The same file twice is one angle, not two.
+  const seen = new Set();
+  const keep = photos.map((id) => (seen.has(id) ? false : (seen.add(id), true)));
+  const uniquePhotos = photos.filter((_, i) => keep[i]);
+  const uniqueHashes = hashes.filter((_, i) => keep[i] ?? true);
+  photos.length = 0;
+  photos.push(...uniquePhotos);
+  hashes.length = 0;
+  hashes.push(...uniqueHashes);
+
   const wantAngles = Math.max(1, Math.round(num(config['tree.register_require_angles'], 2)));
   if (!photos.length) {
     throw new Rejected('missing_photo', 'A photo of the tree is required.');
@@ -539,6 +598,15 @@ export async function register({ databases, storage, user, body, config, log }) 
   const profile = await databases.getDocument(DB, COL.profiles, user.$id);
   if (profile.isBanned) {
     throw new Rejected('account_suspended', 'This account is suspended.');
+  }
+
+  await enforceSubmissionRate(databases, { userId: user.$id, config });
+  for (const fileId of photos) {
+    await assertOwnedPhoto(storage, {
+      bucketId: BUCKET.treePhotos,
+      fileId,
+      userId: user.$id,
+    });
   }
 
   const refId = photos[0];
@@ -607,6 +675,7 @@ export async function register({ databases, storage, user, body, config, log }) 
         declaredSpecies: isUnknownSpecies(speciesCode) ? '' : speciesCode,
         // Not a planting: no fresh soil is expected and none is asked about.
         intent: 'register',
+        ownershipChecked: true,
         log,
       }),
     );
@@ -697,10 +766,9 @@ export async function register({ databases, storage, user, body, config, log }) 
   const now = new Date();
   const first = nextWindowAfter(now, options);
 
-  const tree = await databases.createDocument(
-    DB,
-    COL.trees,
-    ID.unique(),
+  const tree = await createTreeOnce(
+    databases,
+    treeIdForPhoto(photos[0]),
     {
       ownerId: user.$id,
       origin: 'existing',
@@ -896,6 +964,8 @@ async function checkIn({ databases, storage, user, body, config, log, intent }) 
   if (tree.status === 'pending_review') {
     throw new Rejected('tree_in_review', 'This tree is still being reviewed.');
   }
+
+  await enforceSubmissionRate(databases, { userId: user.$id, config });
 
   const now = new Date();
   const key = monthKey(now);
