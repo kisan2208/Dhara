@@ -232,7 +232,19 @@ class LocationService {
   /// live "getting a precise fix" indicator instead of freezing.
   Future<LocationFix> bestFix({
     double targetAccuracyM = 15,
-    int maxSamples = 5,
+    // High enough that the budget below is what actually ends the loop.
+    //
+    // This was 5, which quietly made the budget decorative: with a warm GPS
+    // each reading returns in well under a second, so sampling stopped after
+    // about four seconds with fourteen of its eighteen unused. A phone in a
+    // built-up area reports 25-30 m on its first readings and tightens as more
+    // satellites lock, so giving up that early refused fixes that were about
+    // to become good enough — and the member saw "need 20 m or better" with no
+    // way to comply but to walk somewhere else.
+    //
+    // Nothing is slower in the good case: the loop still breaks the moment a
+    // reading meets `targetAccuracyM`.
+    int maxSamples = 25,
     Duration budget = const Duration(seconds: 18),
     Duration sampleGap = const Duration(milliseconds: 700),
     void Function(double accuracyM, int sample)? onProgress,

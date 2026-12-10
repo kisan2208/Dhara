@@ -31,14 +31,33 @@ enum NotificationType {
 /// centre's own row rather than throwing inside a list builder.
 enum DeepLinkAction { open, verify, recover }
 
-class DeepLink extends Equatable {
-  const DeepLink({required this.treeId, required this.action});
+/// What a notification's link points at.
+///
+/// Added when planting requests shipped. Before that every link was a tree, so
+/// the id field was named for one — and a planting link written in the old
+/// shape parsed to null, which made every planting notification silently
+/// untappable.
+enum DeepLinkTarget { tree, planting }
 
-  final String treeId;
+class DeepLink extends Equatable {
+  const DeepLink({
+    required this.id,
+    required this.action,
+    this.target = DeepLinkTarget.tree,
+  });
+
+  final DeepLinkTarget target;
+
+  /// The tree or the planting request, depending on [target].
+  final String id;
   final DeepLinkAction action;
 
-  /// Reads `dhara://tree/<id>`, `dhara://tree/<id>/verify` and
-  /// `dhara://tree/<id>/recover`.
+  /// Reads `dhara://tree/<id>`, `dhara://tree/<id>/verify`,
+  /// `dhara://tree/<id>/recover` and `dhara://planting/<id>`.
+  ///
+  /// A planting request has no sub-actions: there is one screen for it, and
+  /// what can be done there depends on the request's status rather than on the
+  /// link.
   ///
   /// Hand-parsed rather than passed to [Uri.parse] because a custom scheme with
   /// a host segment puts the tree ID in `host`, where Appwrite's mixed-case IDs
@@ -51,8 +70,23 @@ class DeepLink extends Equatable {
   /// act on.
   static DeepLink? parse(String? raw) {
     if (raw == null) return null;
-    const prefix = 'dhara://tree/';
     final trimmed = raw.trim();
+
+    const plantingPrefix = 'dhara://planting/';
+    if (trimmed.startsWith(plantingPrefix)) {
+      final id = trimmed.substring(plantingPrefix.length).split('/').firstWhere(
+            (s) => s.isNotEmpty,
+            orElse: () => '',
+          );
+      if (id.isEmpty) return null;
+      return DeepLink(
+        id: id,
+        action: DeepLinkAction.open,
+        target: DeepLinkTarget.planting,
+      );
+    }
+
+    const prefix = 'dhara://tree/';
     if (!trimmed.startsWith(prefix)) return null;
 
     final rest = trimmed.substring(prefix.length);
@@ -63,18 +97,18 @@ class DeepLink extends Equatable {
 
     final treeId = parts.first;
     if (parts.length == 1) {
-      return DeepLink(treeId: treeId, action: DeepLinkAction.open);
+      return DeepLink(id: treeId, action: DeepLinkAction.open);
     }
 
     return switch (parts[1]) {
-      'verify' => DeepLink(treeId: treeId, action: DeepLinkAction.verify),
-      'recover' => DeepLink(treeId: treeId, action: DeepLinkAction.recover),
+      'verify' => DeepLink(id: treeId, action: DeepLinkAction.verify),
+      'recover' => DeepLink(id: treeId, action: DeepLinkAction.recover),
       _ => null,
     };
   }
 
   @override
-  List<Object?> get props => [treeId, action];
+  List<Object?> get props => [target, id, action];
 }
 
 /// One row from the `notifications` collection.

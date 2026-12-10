@@ -99,6 +99,8 @@ command to fix it if they are not.
 | Is this the same tree? | `functions/api/src/lib/identity.js` |
 | What runs on a schedule, and who may run it? | `functions/api/src/routes/tasks.js`, `main.js` → `authorizeTask`, `maintenance` |
 | When may a machine approve a check-in? | `functions/api/src/routes/recheck.js` → `retryable` |
+| How does a member get somewhere to plant? | `functions/api/src/lib/planting.js` → `TRANSITIONS` |
+| Who may answer a planting request? | `functions/api/src/lib/ngo.js` → `requireNgo` |
 | Who is an administrator? | `functions/api/src/lib/admin.js` |
 | Which screen does a route show? | `lib/ui/router.dart` |
 | Every server route the app calls | `lib/core/services/api.dart` |

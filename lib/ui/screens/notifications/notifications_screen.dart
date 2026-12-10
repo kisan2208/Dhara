@@ -11,6 +11,7 @@ import '../../../state/notifications_controller.dart';
 import '../../../state/trees_controller.dart';
 import '../../widgets/common.dart';
 import '../../widgets/motion.dart';
+import '../trees/planting_detail_screen.dart';
 import '../trees/recover_tree_screen.dart';
 import '../trees/tree_detail_screen.dart';
 import '../trees/verify_tree_screen.dart';
@@ -273,20 +274,28 @@ class _NotificationRow extends ConsumerWidget {
 
     if (link == null) return;
 
+    // A planting request is its own thing, with no sub-actions: one screen,
+    // and what can be done there follows the request's status rather than the
+    // link. Handled before the tree lookup, which would be meaningless here.
+    if (link.target == DeepLinkTarget.planting) {
+      await PlantingDetailScreen.push(context, link.id);
+      return;
+    }
+
     // The list is already loaded, so the tree is normally in hand. If it is
     // not — a notification about a tree that has since been removed — the
     // detail screen says so for itself rather than this doing nothing.
-    final tree = ref.read(treeByIdProvider(link.treeId));
+    final tree = ref.read(treeByIdProvider(link.id));
     if (!context.mounted) return;
 
     switch (link.action) {
       case DeepLinkAction.open:
-        await TreeDetailScreen.push(context, link.treeId);
+        await TreeDetailScreen.push(context, link.id);
       case DeepLinkAction.verify:
         if (tree != null && tree.isVerifiable) {
           await VerifyTreeScreen.push(context, tree);
         } else {
-          await TreeDetailScreen.push(context, link.treeId);
+          await TreeDetailScreen.push(context, link.id);
         }
       case DeepLinkAction.recover:
         // A reminder can outlive the gap it was about: a tree recovered since
@@ -295,7 +304,7 @@ class _NotificationRow extends ConsumerWidget {
         if (tree != null && tree.isRecoverable) {
           await RecoverTreeScreen.push(context, tree);
         } else {
-          await TreeDetailScreen.push(context, link.treeId);
+          await TreeDetailScreen.push(context, link.id);
         }
     }
   }

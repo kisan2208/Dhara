@@ -3772,6 +3772,103 @@ collect, and what a trained re-identification model would require.
 
 <!--pagebreak-->
 
+## 24C. Planting requests — `routes/planting.js`, `routes/ngo.js`
+
+A member who wants to plant a tree but has nowhere to put it asks the partner
+NGO for a site. The NGO answers with a place, a time and a point to meet at.
+The member confirms or declines. It is a two-sided conversation held in one
+database row, which is what makes it worth describing carefully.
+
+**It pays nothing.** Arranging a planting is logistics. The tree earns through
+`/tree/plant` once it is in the ground and photographed where it stands, on
+exactly the terms every other tree does. A test asserts the credit ledger stays
+empty across the whole flow, and a second asserts the completion notice does
+not even *say* it paid — a title reading "+5 credits" over an empty ledger is
+the same broken promise as a missing payment.
+
+### 24C.1 The state machine is the agreement
+
+Two accounts write to one row, so the set of legal moves is the contract
+between them. It lives in `lib/planting.js` as data, not as scattered `if`
+statements, so neither side can be widened without the other noticing.
+
+```
+open ──reply──▶ scheduled ──accept──▶ confirmed ──complete──▶ completed
+                   │  ▲
+           decline │  │ reply
+                   ▼  │
+                 declined
+```
+
+| Action | From | To | Who |
+| --- | --- | --- | --- |
+| request | — | `open` | member |
+| reply | open, scheduled, declined | `scheduled` | NGO |
+| accept | scheduled | `confirmed` | member |
+| decline | scheduled | `declined` | member |
+| complete | confirmed | `completed` | NGO |
+| cancel | open, scheduled, declined | `cancelled` | member |
+
+Two absences are deliberate. **A confirmed planting cannot be cancelled in the
+app**: the NGO is expecting a person at a place and a time, so calling off is a
+conversation rather than a button. And **nothing moves out of `completed` or
+`cancelled`** — a finished request is immovable from both sides.
+
+### 24C.2 Order of checks, and why it is that way round
+
+`reply()` tests the state *before* it validates the fields. Telling the NGO
+their meeting time is malformed, when the real problem is that the member
+withdrew an hour ago, sends them to fix the wrong thing. A mutation that swaps
+those two fails three tests.
+
+### 24C.3 A fresh slot clears the stale answer
+
+When the NGO proposes a new time after a decline, `userResponse` is reset. The
+member's earlier answer was about the earlier slot, and leaving it would stamp
+a refusal against a proposal nobody has seen yet.
+
+### 24C.4 The cap is advisory
+
+Three live requests per member (`MAX_ACTIVE`), counted from `ACTIVE_STATUSES`,
+so finished requests do not consume the allowance — cancelling one frees a
+slot. The count is wrapped in a `try`: the cap exists to spare the NGO a
+nuisance, and refusing an honest member because a list query hiccuped is the
+worse failure. A failed count is logged and the request proceeds.
+
+### 24C.5 Two labels, deliberately not one
+
+NGO staff carry the Appwrite user label `ngo`, granted only by
+`scripts/make_ngo.mjs` with the server key — the same property the admin gate
+rests on. It opens `/ngo/` and nothing else: **an NGO account cannot reach
+`/admin/`**, so it cannot approve a check-in, move a credit or suspend a
+member. Administrators may use `/ngo/`, so somebody can look when a member
+says a reply never arrived.
+
+The gate is applied once in `main.js` across the whole prefix, so no handler
+can forget it. A test asserts every handler in `NGO_ROUTES` is mounted under
+`/ngo/`, because one mounted elsewhere would silently lose that protection.
+
+### 24C.6 What leaves the server
+
+`view()` is an allow-list, so a column added to the collection later stays
+private until somebody decides otherwise. `userId` and `repliedBy` are
+withheld from both sides: neither party needs the other's account id, and the
+notifications that carry it never leave the server.
+
+The row itself grants the member **read only**. Every status change is a rule,
+and rules live on the server — so a client cannot set its own status even
+though it can see its own request.
+
+### 24C.7 Verifying it
+
+`functions/api/src/lib/planting.test.js` (30 tests) covers the pure rules;
+`src/routes/planting.test.js` (25) covers both sides of the conversation and
+the access boundary. `scripts/e2e_planting.mjs` walks the whole journey against
+a live project with three throwaway accounts and deletes everything afterwards,
+including on failure.
+
+<!--pagebreak-->
+
 ## 25. The custody chain — `routes/transfer.js`
 
 ### 25.1 The four security properties

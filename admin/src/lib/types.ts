@@ -1,4 +1,4 @@
-/** Shapes returned by the `api` function's /admin/ routes. */
+/** Shapes returned by the `api` function's /admin/ and /ngo/ routes. */
 
 export interface ListResult<T> {
   items: T[];
@@ -603,4 +603,80 @@ export interface Report {
   bySpecies: { code: string; name: string; trees: number; alive: number }[];
   byCity: { city: string; trees: number }[];
   footprint: FootprintReport;
+}
+
+// ---------------------------------------------------------------------------
+// Planting requests (/ngo/)
+// ---------------------------------------------------------------------------
+
+/**
+ * Where one request stands.
+ *
+ *   open ──reply──▶ scheduled ──the member accepts──▶ confirmed ──▶ completed
+ *                      │  ▲
+ *      the member says │  │ reply again
+ *      they cannot     ▼  │
+ *                    declined
+ *
+ * `cancelled` is the member withdrawing while nothing is confirmed. The six
+ * are the server's own vocabulary, and the only values it accepts as a filter.
+ */
+export type PlantingStatus =
+  | 'open'
+  | 'scheduled'
+  | 'confirmed'
+  | 'declined'
+  | 'completed'
+  | 'cancelled';
+
+/**
+ * What the member said about the slot that was proposed to them.
+ *
+ * A fresh reply clears it back to the empty string, because their old answer
+ * was about the old slot and showing it against a new proposal would stamp
+ * "declined" on something nobody has seen yet.
+ */
+export type PlantingAnswer = '' | 'accepted' | 'declined';
+
+/**
+ * A member's request for somewhere to plant, as the /ngo/ routes return it.
+ *
+ * Almost everything is optional because the server omits absent fields
+ * entirely rather than sending empties. There is deliberately no `userId`: the
+ * NGO arranges a planting with a person, and does not need their account id to
+ * do it.
+ *
+ * Nothing on this record is paid for. The planting credit is earned later,
+ * when the member registers the tree they planted.
+ */
+export interface PlantingRequest {
+  id: string;
+  status: PlantingStatus;
+  userName?: string;
+  /** Where the member is. A pin, a typed address, or both — the server requires one. */
+  lat?: number;
+  lng?: number;
+  addressLabel?: string;
+  note?: string;
+  /** When the member would like to plant. Either end may be missing. */
+  preferredFrom?: string;
+  preferredTo?: string;
+  /** The site the NGO offered. Absent until somebody has replied. */
+  siteLat?: number;
+  siteLng?: number;
+  siteAddress?: string;
+  meetingAt?: string;
+  meetingPoint?: string;
+  replyNotes?: string;
+  repliedAt?: string;
+  userResponse?: PlantingAnswer;
+  respondedAt?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/** One page of the NGO inbox. `nextCursor` is null on the last page. */
+export interface PlantingPage {
+  requests: PlantingRequest[];
+  nextCursor: string | null;
 }

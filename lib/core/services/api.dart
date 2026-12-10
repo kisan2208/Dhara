@@ -467,6 +467,57 @@ class Api {
         'deviceModel': deviceModel,
       });
 
+  // --- Planting requests ---------------------------------------------------
+
+  /// Asks the partner NGO for a place to plant.
+  ///
+  /// Pays nothing, and is not retried blindly all the same: a repeat of a call
+  /// that had already landed would put a second request in the NGO's inbox and
+  /// spend one of the three the member is allowed.
+  ///
+  /// The server needs a pin or an address of at least three characters, and
+  /// refuses the pair when only one coordinate arrives — so they are sent
+  /// together or not at all, rather than letting a missing half be read as
+  /// zero.
+  Future<Map<String, dynamic>> requestPlanting({
+    double? lat,
+    double? lng,
+    String addressLabel = '',
+    String note = '',
+    DateTime? preferredFrom,
+    DateTime? preferredTo,
+  }) =>
+      post('/planting/request', {
+        if (lat != null && lng != null) ...{'lat': lat, 'lng': lng},
+        'addressLabel': addressLabel,
+        'note': note,
+        // UTC, as with the tree routes: these are stored as instants, and a
+        // local-time string would be ambiguous without its offset.
+        'preferredFrom': preferredFrom?.toUtc().toIso8601String(),
+        'preferredTo': preferredTo?.toUtc().toIso8601String(),
+      });
+
+  /// The member's own requests, newest first. A read, so a cold function
+  /// runtime gets the one retry.
+  Future<Map<String, dynamic>> myPlantingRequests() =>
+      postIdempotent('/planting/mine');
+
+  /// Answers the slot the NGO proposed. [accept] false asks for another time.
+  ///
+  /// Only legal from `scheduled`; anything else comes back as `invalid_state`,
+  /// because the NGO may have moved the request on while this screen was open.
+  Future<Map<String, dynamic>> respondToPlanting({
+    required String id,
+    required bool accept,
+  }) =>
+      post('/planting/respond', {
+        'id': id,
+        'response': accept ? 'accept' : 'decline',
+      });
+
+  Future<Map<String, dynamic>> cancelPlanting(String id) =>
+      post('/planting/cancel', {'id': id});
+
   // --- Gamification --------------------------------------------------------
 
   Future<Map<String, dynamic>> syncBadges() => post('/badges/sync');

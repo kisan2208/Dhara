@@ -28,6 +28,7 @@ export const COL = {
   adminActions: 'admin_actions',
   footprints: 'footprints',
   treeMissedPeriods: 'tree_missed_periods',
+  plantingRequests: 'planting_requests',
 };
 
 export const BUCKET = {

@@ -128,6 +128,40 @@ void main() {
       expect(fix.samples, 4);
     });
 
+    /// A reading that never gets good enough is retried until the budget ends,
+    /// not abandoned after a handful of tries.
+    ///
+    /// The cap used to be 5, which made the 18-second budget decorative: with
+    /// a warm GPS each reading returns in well under a second, so sampling
+    /// stopped after about four seconds. In a built-up area a phone reports
+    /// 25-30 m at first and tightens as more satellites lock, so quitting that
+    /// early refused fixes that were about to become usable — and the member
+    /// was told "need 20 m or better" with no way to comply but to walk
+    /// somewhere else.
+    test('keeps asking until the budget runs out, not just five times', () async {
+      // Never good enough, and the fake repeats its last reading forever.
+      phone.readings = [() => pos(accuracy: 23)];
+
+      final fix = await service.bestFix(sampleGap: Duration.zero);
+
+      expect(fix.accuracyM, 23, reason: 'it still returns the best it managed');
+      expect(
+        phone.currentCalls,
+        greaterThan(5),
+        reason: 'gave up at the old five-sample cap',
+      );
+      expect(phone.currentCalls, 25, reason: 'the sample cap is now budget-sized');
+    });
+
+    test('a good reading still returns immediately, so nothing got slower', () async {
+      // The other half of the change: trying harder must not mean waiting
+      // longer when there was never a problem.
+      phone.readings = [() => pos(accuracy: 8)];
+      final fix = await service.bestFix(sampleGap: Duration.zero);
+      expect(fix.samples, 1);
+      expect(phone.currentCalls, 1);
+    });
+
     test('reports progress with the best accuracy so far', () async {
       phone.readings = [() => pos(accuracy: 40), () => pos(accuracy: 50), () => pos(accuracy: 9)];
       final seen = <String>[];

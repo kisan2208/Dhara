@@ -8,8 +8,11 @@ import { submit as submitFeedback } from './routes/feedback.js';
 import { ADMIN_ROUTES } from './routes/admin.js';
 import { TASK_ROUTES, sweep } from './routes/tasks.js';
 import { RECHECK_ROUTES, recheck } from './routes/recheck.js';
+import { PLANTING_ROUTES } from './routes/planting.js';
+import { NGO_ROUTES } from './routes/ngo.js';
 import * as footprint from './routes/footprint.js';
 import { isAdminPath, requireAdmin } from './lib/admin.js';
+import { isNgoPath, requireNgo } from './lib/ngo.js';
 
 /**
  * Single entry point for every privileged operation in Dhara.
@@ -39,11 +42,15 @@ const ROUTES = {
   '/badges/sync': sync,
   '/leaderboard/refresh': refreshLeaderboard,
   '/feedback/submit': submitFeedback,
+  // A member asks the partner NGO for somewhere to plant, and answers the
+  // reply. The NGO's half lives behind the /ngo/ gate below.
+  ...PLANTING_ROUTES,
   '/footprint/estimate': footprint.estimate,
   '/footprint/save': footprint.save,
   '/footprint/delete': footprint.remove,
   '/footprint/methodology': footprint.methodologyRoute,
   ...ADMIN_ROUTES,
+  ...NGO_ROUTES,
   ...TASK_ROUTES,
   ...RECHECK_ROUTES,
 };
@@ -200,9 +207,11 @@ export default async ({ req, res, log, error }) => {
 
   try {
     const user = await requireUser(req);
-    // One gate for the whole /admin/ prefix, ahead of any handler or database
-    // read, so no individual admin route can forget to check.
+    // One gate per privileged prefix, ahead of any handler or database read,
+    // so no individual route can forget to check. The two are separate
+    // deliberately: an NGO account must not reach /admin/, where credits move.
     if (isAdminPath(path)) requireAdmin(user);
+    if (isNgoPath(path)) requireNgo(user);
     const { databases, users, client, storage } = services(req);
     const config = await loadConfig(databases);
     const body = parseBody(req);

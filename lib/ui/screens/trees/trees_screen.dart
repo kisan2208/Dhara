@@ -8,6 +8,7 @@ import '../../../core/utils/errors.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../data/models/tree.dart';
 import '../../../state/auth_controller.dart';
+import '../../../state/planting_controller.dart';
 import '../../../state/trees_controller.dart';
 import '../../widgets/common.dart';
 import '../../widgets/motion.dart';
@@ -15,6 +16,7 @@ import '../../widgets/tree_tracking_widgets.dart';
 import '../home/dashboard_shell.dart';
 import '../notifications/notifications_screen.dart';
 import 'add_tree_sheet.dart';
+import 'planting_requests_screen.dart';
 import 'recover_tree_screen.dart';
 import 'tree_detail_screen.dart';
 import 'verify_tree_screen.dart';
@@ -195,6 +197,8 @@ class _TreesScreenState extends ConsumerState<TreesScreen> {
                 ).animate().fadeIn(duration: 320.ms).gated,
               ),
 
+              const SliverToBoxAdapter(child: _PlantingEntry()),
+
               if (hasTrees)
                 SliverToBoxAdapter(
                   child: _FilterBar(
@@ -321,6 +325,79 @@ int _urgency(Tree tree) {
   if (tree.isVerifiable) return 1;
   if (tree.isClosed) return 3;
   return 2;
+}
+
+/// The way in to "ask the NGO for a place to plant", above the tree list.
+///
+/// Shown whether or not the member has any trees: somebody with nowhere to
+/// plant is exactly who this is for, and the empty state's "Add a tree" button
+/// has nothing to offer them.
+///
+/// It is also the only place a reply gets noticed. A proposed slot needs an
+/// answer and the request itself lives two taps away, so when one is waiting
+/// this card says so and changes colour. Nothing here earns credits; the tree
+/// does, once it is in the ground.
+class _PlantingEntry extends ConsumerWidget {
+  const _PlantingEntry();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final waiting = ref.watch(plantingNeedingAnswerProvider);
+    final hasReply = waiting > 0;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      child: DharaCard(
+        onTap: () => PlantingRequestsScreen.push(context),
+        color: hasReply ? AppColors.limeSoft : AppColors.surface,
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Icon(
+              hasReply ? Icons.event_available_rounded : Icons.park_rounded,
+              size: 22,
+              color: hasReply ? AppColors.amber : AppColors.green,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasReply
+                        ? waiting == 1
+                              ? 'A planting place is ready for you'
+                              : '$waiting planting places are ready for you'
+                        : 'Need a place to plant?',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.forest,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hasReply
+                        ? 'Tap to confirm the time, or ask for another.'
+                        : 'Our partner NGO will suggest a spot and a time to '
+                              'meet.',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.inkSoft,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.inkFaint),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _FilterBar extends StatelessWidget {

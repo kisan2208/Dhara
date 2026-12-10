@@ -726,29 +726,29 @@ void main() {
     test('reads a plain tree link', () {
       expect(
         DeepLink.parse('dhara://tree/abc123'),
-        const DeepLink(treeId: 'abc123', action: DeepLinkAction.open),
+        const DeepLink(id: 'abc123', action: DeepLinkAction.open),
       );
     });
 
     test('reads the verify and recover actions', () {
       expect(
         DeepLink.parse('dhara://tree/abc123/verify'),
-        const DeepLink(treeId: 'abc123', action: DeepLinkAction.verify),
+        const DeepLink(id: 'abc123', action: DeepLinkAction.verify),
       );
       expect(
         DeepLink.parse('dhara://tree/abc123/recover'),
-        const DeepLink(treeId: 'abc123', action: DeepLinkAction.recover),
+        const DeepLink(id: 'abc123', action: DeepLinkAction.recover),
       );
     });
 
     // Appwrite document IDs are mixed case. Routing the link through a URI
     // parser lowercased the host, and the tree lookup then found nothing.
     test('keeps a mixed-case document id exactly as written', () {
-      expect(DeepLink.parse('dhara://tree/6aA42571B')?.treeId, '6aA42571B');
+      expect(DeepLink.parse('dhara://tree/6aA42571B')?.id, '6aA42571B');
     });
 
     test('tolerates surrounding whitespace and a trailing slash', () {
-      expect(DeepLink.parse('  dhara://tree/t1  ')?.treeId, 't1');
+      expect(DeepLink.parse('  dhara://tree/t1  ')?.id, 't1');
       expect(DeepLink.parse('dhara://tree/t1/')?.action, DeepLinkAction.open);
     });
 
@@ -771,6 +771,50 @@ void main() {
         expect(DeepLink.parse(raw), isNull, reason: '$raw');
       }
     });
+
+    /// A planting notification's link.
+    ///
+    /// The server first sent these as a bare `/planting/<id>` path, copied
+    /// from an older codebase whose parser was path-based. This one keys on
+    /// the scheme, so the link parsed to null and every planting notification
+    /// — place ready, new time proposed, planting complete — was silently
+    /// untappable. Nothing failed; the chevron just never appeared.
+    test('a planting link parses to the request, not to a tree', () {
+      final link = DeepLink.parse('dhara://planting/req123');
+      expect(link, isNotNull);
+      expect(link!.target, DeepLinkTarget.planting);
+      expect(link.id, 'req123');
+      // One screen, and what can be done there follows the request's status.
+      expect(link.action, DeepLinkAction.open);
+    });
+
+    test('a tree link still reads as a tree', () {
+      expect(DeepLink.parse('dhara://tree/t1')?.target, DeepLinkTarget.tree);
+    });
+
+    test('the two targets are not interchangeable', () {
+      // Same id, different thing. Equality has to tell them apart or a planting
+      // link could be mistaken for a tree link in any collection or cache.
+      expect(
+        DeepLink.parse('dhara://planting/x1'),
+        isNot(DeepLink.parse('dhara://tree/x1')),
+      );
+    });
+
+    test('a planting id is kept byte-exact, like a tree id', () {
+      expect(DeepLink.parse('dhara://planting/6aA42571B')?.id, '6aA42571B');
+    });
+
+    test('a malformed planting link is refused rather than half-read', () {
+      for (final raw in [
+        'dhara://planting/',
+        'dhara://planting',
+        '/planting/r1',
+        'planting/r1',
+      ]) {
+        expect(DeepLink.parse(raw), isNull, reason: raw);
+      }
+    });
   });
 
   group('AppNotification', () {
@@ -790,7 +834,7 @@ void main() {
       expect(row.type, NotificationType.verifyDue);
       expect(row.isRead, isFalse);
       expect(row.deepLink?.action, DeepLinkAction.verify);
-      expect(row.deepLink?.treeId, 't1');
+      expect(row.deepLink?.id, 't1');
     });
 
     // These rows have been written since the first release, long before
